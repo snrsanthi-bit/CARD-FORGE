@@ -1,0 +1,304 @@
+// 画面・操作・保存。ルールは engine/、botは bot/ にある。
+import { COL, CJ, HEX, VERBS, DEF_CFG, cfg, setCfg, tReq, tUp, tCost, cCost, autoName, sync, T, F, A, normalizeCard } from '../engine/rules.js';
+import { TEMPLATES } from '../engine/templates.js';
+import { hooks, createGame, me, opp, avail, ok, nowCost, canPay, draw, endTurn, tryPlay, chooseTexts, confirmPick, cancelPending, pendingItems, actor } from '../engine/game.js';
+import { botStep } from '../bot/bot.js';
+import { simulate } from '../sim/simulate.js';
+
+const KEY = 'cardedit-mock-v1', KEY2 = 'v3';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+let uc = 1;
+const uid = () => 'u' + Date.now().toString(36) + (uc++);
+
+// ---- 状態 ----
+let G = null, hist = [], botTimer = null;
+let lib = { mine: [
+  { id: 'm-1', name: 'マイデッキ1', cards: clone(TEMPLATES[0].cards) },
+  { id: 'm-2', name: 'マイデッキ2', cards: clone(TEMPLATES[1].cards) },
+] };
+let setup = { p: [{ deck: 'm-1', ctl: 'human' }, { deck: 't-control', ctl: 'bot' }], speed: 700 };
+let S = { view: 'play', edit: 'm-1', sel: 0, hide: true, log: true, modal: null, msg: '', drag: null, light: false, simRes: null, simN: 100, showBot: false };
+
+const deckById = id => TEMPLATES.find(t => t.id === id) || lib.mine.find(m => m.id === id) || lib.mine[0] || TEMPLATES[0];
+const isTpl = id => id.startsWith('t-');
+const edDeck = () => deckById(S.edit);
+const edc = () => edDeck().cards[S.sel];
+const isBot = i => G.ps[i].ctl === 'bot';
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ lib, setup, cfg: Object.assign({ v: KEY2 }, cfg) })); } catch (e) {} };
+function flash(t) { S.msg = t; render(); setTimeout(() => { S.msg = ''; render(); }, 2200); }
+
+// ---- engine とのつなぎ ----
+hooks.save = g => { if (g === G) { hist.push(JSON.stringify(G)); if (hist.length > 80) hist.shift(); } };
+hooks.notify = m => flash(m);
+const restore = json => { const g = JSON.parse(json); g.rng = Math.random; return g; };
+function newGame() {
+  if (botTimer) { clearTimeout(botTimer); botTimer = null; }
+  G = createGame(setup.p.map(st => { const dk = deckById(st.deck); return { deckName: dk.name, cards: dk.cards, ctl: st.ctl }; }));
+  hist = [];
+}
+// botの番なら少し待ってから1手進める
+function schedule() {
+  if (!G || G.winner != null || botTimer || !isBot(actor(G))) return;
+  botTimer = setTimeout(() => { botTimer = null; if (G && G.winner == null && isBot(actor(G))) { botStep(G); render(); } }, setup.speed);
+}
+function runSim(n) {
+  const decks = setup.p.map(st => { const dk = deckById(st.deck); return { name: dk.name, cards: dk.cards }; });
+  S.simRes = simulate(decks, n); S.modal = 'simres'; render();
+}
+
+/* ================= 部品（The Midnight Club デザイン） ================= */
+const GLY={1:'♥',2:'♣',3:'♠'};
+const pad=i=>String(i).padStart(2,'0');
+const orbs=ks=>ks.map(k=>`<i class="orb" style="--c:${k==='R'?'conic-gradient(#D8433B,#8450C6,#2A7AD6,#D8433B)':HEX[k]}"></i>`).join('');
+const cardColors=c=>c.type==='field'?(c.rainbow?[1,2,3]:[c.color]):[...new Set((c.texts||[]).flatMap(tReq))];
+const fieldDesc=c=>(c.rainbow?'全色':CJ[c.color])+'を出す'+(c.resist?'／ロック無効':'');
+const effText=c=>c.type==='field'?fieldDesc(c):(c.texts||[]).map(t=>VERBS[t.v].d(t)).join(' / ');
+function cardH(c,o={}){
+ if(o.back)return'<div class="card back" role="img" aria-label="裏向きのカード"></div>';
+ const cs=cardColors(c),stripe=cs.length>1?'linear-gradient(90deg,'+cs.map(k=>HEX[k]).join(',')+')':(HEX[cs[0]]||'#8a8270');
+ const p=o.p,cost=p&&c.type!=='field'?nowCost(p,c):cCost(c);
+ const eff=c.type==='field'?`${orbs(c.rainbow?['R']:[c.color])} ${fieldDesc(c)}`:(c.texts||[]).map(t=>`<div class="effect${p&&!ok(p,tReq(t))?' faded':''}">${orbs(tReq(t))}<span>${esc(VERBS[t.v].d(t))}</span></div>`).join('');
+ const cls='card'+(o.cls?' '+o.cls:''),st=`--suit:${HEX[cs[0]]||'#8a8270'};--stripe:${stripe}`,ti=`${esc(c.name)}｜${esc(effText(c))}`;
+ const inner=`<div class="stripe"></div><div class="cardtitle"><span>${esc(c.name)}</span>${cost?`<span class="cost">${cost}</span>`:''}</div><div class="emblem" aria-hidden="true">${c.type==='field'?'♦':GLY[cs[0]]||'◇'}</div><div class="effects">${eff}</div>${o.tag||''}`;
+ return o.a?`<button type="button" class="${cls}" style="${st}" title="${ti}" data-a="${o.a}" ${o.data||''}>${inner}</button>`:`<div class="${cls}" style="${st}" title="${ti}">${inner}</div>`;
+}
+function modalH(title,content,foot,cancel){
+ return`<div class="modalback"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${content}<div class="modalfoot">${cancel?`<button type="button" data-a="${cancel}">やめる</button>`:'<span></span>'}<span class="flex">${foot}</span></div></div></div>`;
+}
+
+/* ================= ヘッダー ================= */
+function headerH(){
+ return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav><button type="button" data-a="tab" data-v="play" class="${S.view==='play'?'current':''}">⚔ 対戦</button><button type="button" data-a="tab" data-v="edit" class="${S.view==='edit'?'current':''}">▤ デッキ編集</button><button type="button" data-a="theme" aria-label="明るさを切り替え" title="明るさを切り替え">◐</button></nav></header>`;
+}
+
+/* ================= 対戦画面 ================= */
+function zoneH(label,n,cards,cls,right){
+ return`<div class="zone ${cls||''}"><div class="zonehead"><span>${label} <b>${n}</b></span>${right||''}</div><div class="cards">${cards||'<span class="empty">—</span>'}</div></div>`;
+}
+function sideH(i){
+ const P=G.ps[i],act=i===G.cur&&G.winner==null,human=P.ctl!=='bot',busy=!!(G.pending||G.res),[c,r]=avail(P);
+ const hide=P.ctl==='bot'?!S.showBot:(S.hide&&i!==G.cur&&G.ps[G.cur].ctl!=='bot');
+ const can=act&&human&&!busy;
+ const stats=`<div class="stats"><div class="identity"><span class="avatar" aria-hidden="true">P${i+1}</span><div><b>PLAYER ${i+1}${P.ctl==='bot'?' <span class="botbadge">BOT</span>':''}</b><div class="subtitle">${act?(P.ctl==='bot'?'◆ 思考中…':'◆ 行動中'):G.winner===i?'◆ 勝利':'待機中'}</div><div class="subtitle deckname" title="${esc(P.deckName)}">${esc(P.deckName)}</div></div></div>
+ <div class="life"><div class="deckglyph" aria-hidden="true">♠</div><div><div class="subtitle">山札 / LIFE</div><strong>${P.deck.length}</strong></div></div>
+ <div class="subtitle">使用可能な色</div><div class="resources">${[1,2,3].map(k=>`<span class="resource" title="${COL[k]}">${orbs([k])}<b>${c[k]}</b></span>`).join('')}${r?`<span class="resource" title="万色">${orbs(['R'])}<b>${r}</b></span>`:''}</div></div>`;
+ const field=P.field.map(f=>cardH(f.card,{cls:f.lock?'locked':'',tag:f.lock?`<span class="tag">停止・${f.lock.exp>G.turn?'次ターンまで':'今ターン'}</span>`:''})).join('');
+ const grave=P.grave.map((x,j)=>{const ok=can&&canPay(P,x,'grave');return cardH(x,{p:P,a:ok?'play':'',data:`data-z="grave" data-u="${x.uid}"`,cls:ok?'playable':'',tag:j===0&&cfg.decay?'<span class="tag">次に除外</span>':''})}).join('');
+ const hand=P.hand.map(x=>{if(hide)return cardH(x,{back:true});const ok=can&&canPay(P,x,'hand');return cardH(x,{p:P,a:ok?'play':'',data:`data-z="hand" data-u="${x.uid}"`,cls:ok?'playable':(can?'unpay':'')})}).join('');
+ const exBtn=`<span>古い順　<button type="button" data-a="exile" data-i="${i}" style="font-size:10px;padding:0 4px">除外 ${P.exile.length}</button></span>`;
+ return`<section class="side ${i===1?'top ':''}${act?'active':''}" aria-label="PLAYER ${i+1}の盤面">${stats}<div class="zones"><div class="public">${zoneH('場 / FIELD',P.field.length,field)}${zoneH('墓地 / GRAVEYARD',P.grave.length,grave,'',exBtn)}</div>${zoneH('手札 / HAND',P.hand.length,hand,'hand')}</div></section>`;
+}
+function playH(){
+ const busy=!!(G.pending||G.res),over=G.winner!=null,P=me(G),botTurn=!over&&isBot(G.cur);
+ const actions=`<div class="actions"><div class="turn"><strong>${pad(G.turn)}</strong><div><div class="subtitle">TURN</div><b>${over?(G.winner<0?'引き分け（膠着）':`PLAYER ${G.winner+1} の勝ち`):botTurn?`P${G.cur+1}（BOT）のターン`:`P${G.cur+1} のターン`}</b></div></div>
+ <button type="button" data-a="draw"${G.drew||over||busy||botTurn||!P.deck.length?' disabled':''}>${G.drew?'ドロー済み':'＋ 1枚ドロー'}</button>
+ <button type="button" class="primary" data-a="end"${over||busy||botTurn?' disabled':''}>ターンエンド</button>
+ <button type="button" data-a="undo" title="元に戻す" aria-label="元に戻す"${hist.length?'':' disabled'}>↶</button>
+ <button type="button" data-a="openM" data-v="setup" title="対戦設定" aria-label="対戦設定">⚙</button>
+ <label><input type="checkbox" id="hide" data-f="hide"${S.hide?' checked':''}> 手札を隠す</label>${G.ps.some(p=>p.ctl==='bot')?`<label><input type="checkbox" id="showbot" data-f="showBot"${S.showBot?' checked':''}> BOTの手札を見る</label>`:''}</div>`;
+ const logs=G.log.slice().reverse().map(e=>`<div class="entry"><b>TURN ${e.t} · ${e.p}</b>${e.lines.map((l,i)=>i?`<br>・${esc(l)}`:esc(l)).join('')}</div>`).join('');
+ const legend=`<div class="legend">${[1,2,3].map(k=>orbs([k])+COL[k]).join('<br>')}<details><summary>仮ルール</summary><div style="line-height:1.6">初期手札2枚。手番は「1枚ドロー（任意）→場に置く→使う→エンド」。コストは手札から墓地へ送る枚数（無編集0、テキスト追加+1、修飾+1ずつ）。色が揃ったテキストだけ発動し、その分だけ払う。使ったカードは除外。墓地のカードは使えるがコストには使えない。ターン開始時に墓地の一番古い1枚を除外。山札0枚で負け。</div></details></div>`;
+ return`<div class="layout ${S.log?'':'closed'}"><div class="board">${sideH(1)}${actions}${sideH(0)}</div><aside class="logpanel" aria-label="対戦ログ"><div class="logtitle"><span>対戦ログ</span><button type="button" data-a="logT" aria-label="${S.log?'ログを閉じる':'ログを開く'}">${S.log?'»':'«'}</button></div><div class="logs">${logs}</div>${legend}</aside></div>`;
+}
+function playModalH(){
+ if(S.modal&&S.modal.startsWith('exile:')){const k=+S.modal.slice(6),P=G.ps[k];return modalH(`PLAYER ${k+1} 除外カード`,`<div class="cards">${P.exile.map(c=>cardH(c)).join('')||'<span class="empty">—</span>'}</div>`,'<button type="button" class="primary" data-a="closeM">閉じる</button>')}
+ const pd=G.pending;
+ if(!pd){
+  if(G.winner===-1&&S.modal!=='seen'&&!S.modal)return modalH('引き分け',`<p>両者が3ターン続けて何もしなかったため、膠着として引き分けにしました（ターン${G.turn}）。</p><p class="subtitle">最後の1枚を引くと負けるので、山札が1枚・手札0枚になると、どちらも動けなくなります。今のルールには、この状態を終わらせる決まりがありません。</p>`,`<button type="button" data-a="undo">元に戻す</button><button type="button" data-a="closeM" data-v="seen">盤面を見る</button><button type="button" data-a="openM" data-v="setup">対戦設定</button><button type="button" class="primary" data-a="new">もう一度対戦</button>`);
+  if(G.winner!=null&&S.modal!=='seen'&&!S.modal)return modalH(`PLAYER ${G.winner+1} WINS`,`<div style="text-align:center;font:90px Georgia;color:var(--gold)" aria-hidden="true">◇</div><p>${esc(G.ps[G.winner].deckName)}の勝ち。PLAYER ${2-G.winner} の山札が0枚になりました（ターン${G.turn}）。</p>`,`<button type="button" data-a="undo">元に戻す</button><button type="button" data-a="closeM" data-v="seen">盤面を見る</button><button type="button" data-a="openM" data-v="setup">対戦設定</button><button type="button" class="primary" data-a="new">もう一度対戦</button>`);
+  return'';
+ }
+ if(isBot(actor(G)))return'';
+ if(pd.kind==='texts'){
+  const p=me(G),card=p[pd.zone].find(c=>c.uid===pd.uid),cost=nowCost(p,card,pd.on);
+  const rows=card.texts.map((t,i)=>{const can=pd.fi.includes(i);return`<label class="modalrow${can?'':' faded'}"><input type="checkbox" data-a="tog" data-j="${i}"${can?'':' disabled'}${pd.on.includes(i)?' checked':''}>${orbs(tReq(t))}<span>${esc(VERBS[t.v].d(t))}${can?'':'（色が足りない）'}</span><b>修飾+${tCost(t)}</b></label>`}).join('');
+  return modalH(`「${card.name}」で発動するテキストを選ぶ`,`<p class="subtitle">場に色が揃っているテキストだけ選べます。2つ目からはテキスト追加分（+${cfg.addText}）もかかります。</p>${rows}`,`<span>コスト ${cost}</span><button type="button" class="primary" data-a="ok">決定</button>`,'cancel');
+ }
+ const[pi,z]=pd.kind==='cost'?[G.cur,'hand']:pd.src,P=G.ps[pi];
+ const items=pendingItems(G);
+ const title=pd.kind==='cost'?`コスト：手札から${pd.need}枚を墓地へ`:pd.title;
+ const cards=`<div class="cards">${items.map(c=>cardH(c,{a:'pick',data:`data-u="${c.uid}" aria-pressed="${pd.sel.includes(c.uid)}"`,cls:pd.sel.includes(c.uid)?'selected':''})).join('')}</div><p>選択 ${pd.sel.length} / ${pd.need}${pd.kind==='cost'?'':`　・選ぶ人：PLAYER ${pd.who+1}`}</p>`;
+ return modalH(title,cards,`<button type="button" class="primary" data-a="ok"${pd.sel.length===pd.need?'':' disabled'}>決定</button>`,pd.kind==='cost'?'cancel':'');
+}
+/* 対戦設定とシミュレーション結果（どちらの画面からも開ける） */
+const deckOpts=sel=>`<optgroup label="テンプレート">${TEMPLATES.map(t=>`<option value="${t.id}"${t.id===sel?' selected':''}>${esc(t.name)}</option>`).join('')}</optgroup><optgroup label="マイデッキ">${lib.mine.map(m=>`<option value="${m.id}"${m.id===sel?' selected':''}>${esc(m.name)}（${m.cards.length}枚）</option>`).join('')}</optgroup>`;
+function commonModalH(){
+ if(S.modal==='setup'){
+  const seat=i=>{const st=setup.p[i],dk=deckById(st.deck);return`<div class="block"><div class="blockhead"><b>PLAYER ${i+1}</b><span>${isTpl(st.deck)?esc(dk.desc||'テンプレート'):'マイデッキ'}</span></div>
+   <p><label>デッキ <select id="su-d${i}" data-f="suDeck" data-i="${i}" class="nameinput">${deckOpts(st.deck)}</select></label></p>${dk.cards.length!==20?`<p style="color:var(--red)">このデッキは${dk.cards.length}枚です（20枚が基準）</p>`:''}
+   <div class="chips">${[['human','人が操作'],['bot','BOT']].map(([v,l])=>`<button type="button" class="chip${st.ctl===v?' current':''}" data-a="suCtl" data-i="${i}" data-v="${v}" aria-pressed="${st.ctl===v}">${l}</button>`).join('')}</div></div>`};
+  return modalH('対戦設定',`${seat(0)}${seat(1)}<div class="block"><div class="blockhead"><b>BOTの速さ</b></div><div class="chips">${[[1200,'ゆっくり'],[700,'普通'],[250,'速い']].map(([v,l])=>`<button type="button" class="chip${setup.speed===v?' current':''}" data-a="suSpeed" data-v="${v}">${l}</button>`).join('')}</div>
+   <p class="subtitle">シミュレーション：両方をBOTにして、上のデッキ同士で高速に対戦し、勝率を出します。</p><div class="flex"><select id="su-n" data-f="simN" class="nameinput" style="width:auto">${[50,100,300].map(n=>`<option value="${n}"${S.simN===n?' selected':''}>${n}戦</option>`).join('')}</select><button type="button" data-a="sim">シミュレーション</button></div></div>`,'<button type="button" class="primary" data-a="new">この設定で対戦開始</button>','closeM');
+ }
+ if(S.modal==='simres'&&S.simRes){
+  const r=S.simRes,pc=x=>Math.round(x/r.n*100);
+  const bar=(i)=>`<div class="modalrow"><span><b>PLAYER ${i+1}</b>　${esc(r.names[i])}</span><b>${r.w[i]}勝（${pc(r.w[i])}%）</b></div><div class="simbar"><i style="width:${pc(r.w[i])}%"></i></div>`;
+  return modalH(`シミュレーション結果（${r.n}戦）`,`${bar(0)}${bar(1)}<p>引き分け（膠着）${r.draw}　・平均 ${(r.turns/r.n).toFixed(1)} ターン　・先攻の勝率 ${Math.round(r.first/Math.max(1,r.n-r.draw)*100)}%</p><p class="subtitle">BOTは「山札を減らす効果を優先し、払えるコストの範囲で一番得なテキストを撃つ」単純な判断です。デッキの相対的な強さの目安として見てください。</p>`,'<button type="button" data-a="sim">もう一度</button><button type="button" class="primary" data-a="openM" data-v="setup">対戦設定へ</button>','closeM');
+ }
+ return'';
+}
+
+/* ================= デッキ編集画面 ================= */
+const PH={0:'1〜2　初期手札',2:'3〜7　序盤',7:'8〜14　中盤',14:'15〜20　終盤'};
+function editH(){
+ const dk=edDeck(),D=dk.cards,ro=isTpl(dk.id),c=D[S.sel],nF=D.filter(x=>x.type==='field').length;
+ let slots='';
+ for(let i=0;i<Math.max(20,D.length);i++){
+  if(PH[i])slots+=`<div class="group">${PH[i]}</div>`;
+  if(i===20)slots+=`<div class="group" style="color:var(--red)">20枚を超えています</div>`;
+  if(i<D.length){
+   const x=D[i],on=i===S.sel,k=cCost(x);
+   slots+=`<div class="slot${on?' sel':''}"${ro?'':` draggable="true" data-drag="${i}"`} data-a="sel" data-i="${i}" role="button" tabindex="0"${i>=20?' style="border-color:var(--red)"':''}><small>${ro?'':'⠿ '}${pad(i+1)}</small>${orbs(x.type==='field'&&x.rainbow?['R']:cardColors(x))}<span class="name">${esc(x.name)}</span><small>${x.type==='field'?'場':''}${k?(x.type==='field'?'・':'')+'コスト'+k:''}</small>${on&&!ro?`<button type="button" data-a="up" data-i="${i}" aria-label="上へ" style="padding:2px 7px"${i?'':' disabled'}>↑</button><button type="button" data-a="down" data-i="${i}" aria-label="下へ" style="padding:2px 7px"${i<D.length-1?'':' disabled'}>↓</button>`:''}</div>`;
+  }else if(!ro)slots+=`<div class="slot" style="cursor:default;opacity:.75"><small>&nbsp; ${pad(i+1)}</small><span class="name subtitle">空きスロット</span><button type="button" data-a="addF" style="padding:3px 8px;font-size:12px">＋場</button><button type="button" data-a="addA" style="padding:3px 8px;font-size:12px">＋攻撃</button></div>`;
+ }
+ const track=`<section class="pane"><h2>デッキトラック</h2>
+ <label class="subtitle" for="ed-deck">編集するデッキ</label><select id="ed-deck" data-f="editDeck" class="nameinput">${deckOpts(dk.id)}</select>
+ ${ro?`<p class="subtitle">テンプレート：${esc(dk.desc)}。テンプレートは編集できません。</p><button type="button" class="primary" data-a="copyDeck">コピーしてマイデッキにする</button>`:`<div class="flex" style="margin-top:8px;flex-wrap:nowrap"><input id="ed-name" class="nameinput" data-f="deckName" maxlength="24" value="${esc(dk.name)}" aria-label="デッキ名"></div>
+ <div class="flex" style="margin-top:8px"><button type="button" data-a="newDeck">新規</button><button type="button" data-a="copyDeck">複製</button><button type="button" data-a="delDeck"${lib.mine.length>1?'':' disabled'}>削除</button></div>`}
+ <p class="subtitle"><b${D.length!==20?' style="color:var(--red)"':''}>${D.length} / 20枚</b>　場 ${nF}枚　攻撃 ${D.length-nF}枚${ro?'':'　・ドラッグで並べ替え'}</p><div class="slots">${slots}</div>${!ro&&D.length>=20?`<div class="flex" style="margin-top:10px"><button type="button" data-a="addF">＋ 場のカード</button><button type="button" data-a="addA">＋ 攻撃カード</button></div>`:''}</section>`;
+ let edit='<section class="pane"><h2>カード編集</h2><p class="subtitle">左のデッキトラックからカードを選んでください。</p></section>',prev='<section class="pane preview"><h2>プレビュー</h2>';
+ if(c&&ro){edit=`<section class="pane"><h2>カード編集 <small class="subtitle">SLOT ${pad(S.sel+1)}</small></h2><p class="subtitle">テンプレートのカードは編集できません。「コピーしてマイデッキにする」と、このデッキを元に自由に編集できます。</p><div class="block"><b>${esc(c.name)}</b><p>${esc(effText(c))}</p></div></section>`}
+ else if(c){
+  let body;
+  if(c.type==='field')body=`<div class="block"><p>色を選択</p><div class="chips">${[1,2,3].map(k=>`<button type="button" class="chip${c.color===k?' current':''}" data-a="swatch" data-c="${k}">${orbs([k])}${CJ[k]}（${COL[k]}）</button>`).join('')}</div><label><input type="checkbox" id="f-rb" data-f="rainbow"${c.rainbow?' checked':''}> 何色としても使える（+${cfg.rainbow}）</label><br><label><input type="checkbox" id="f-rs" data-f="resist"${c.resist?' checked':''}> ロックが効かない（+${cfg.resist}）</label></div>`;
+  else body=c.texts.map((t,j)=>{const V=VERBS[t.v];return`<div class="block"><div class="blockhead"><b>テキスト ${j+1}</b><span>${j?`追加+${cfg.addText}・`:''}修飾+${tUp(t)} ＝ コスト ${(j?cfg.addText:0)+tCost(t)} ${c.texts.length>1?`<button type="button" data-a="delT" data-j="${j}" aria-label="テキスト${j+1}を削除" style="padding:2px 7px">×</button>`:''}</span></div>
+   <div class="chips">${Object.entries(VERBS).map(([k,v])=>`<button type="button" class="chip${t.v===k?' current':''}" data-a="verb" data-j="${j}" data-k="${k}" aria-pressed="${t.v===k}">${orbs(v.colors)}${v.name}</button>`).join('')}</div>
+   ${V.count?`<div class="step">枚数 <button type="button" data-a="cnt" data-j="${j}" data-d="-1" aria-label="枚数を減らす"${t.n<=1?' disabled':''}>−</button><b>${t.n}</b><button type="button" data-a="cnt" data-j="${j}" data-d="1" aria-label="枚数を増やす"${t.n>=4?' disabled':''}>＋</button></div>`:''}
+   ${V.sel?`<label><input type="checkbox" id="f-s${j}" data-f="sel" data-j="${j}"${t.sel==='any'?' checked':''}> 除外するカードを任意に選ぶ（+${cfg.anySel}）</label>`:''}
+   ${V.period?`<label><input type="checkbox" id="f-p${j}" data-f="period" data-j="${j}"${t.period==='long'?' checked':''}> 相手の次のターン終了まで（+${cfg.lockLong}）</label>`:''}</div>`}).join('')+'<button type="button" data-a="addT">＋ テキストを追加</button>';
+  edit=`<section class="pane"><h2>カード編集 <small class="subtitle">SLOT ${pad(S.sel+1)}</small></h2><div class="flex"><button type="button" data-a="kind" data-k="field" class="${c.type==='field'?'current':''}">場のカード</button><button type="button" data-a="kind" data-k="atk" class="${c.type==='atk'?'current':''}">攻撃カード</button></div>
+  <p>カード名 <span class="subtitle">${c.auto?'（自動・中身に合わせて変わります）':`（自由記述・自動なら「${esc(autoName(c))}」）`}</span></p><div class="flex" style="flex-wrap:nowrap"><input class="nameinput" id="f-name" data-f="name" maxlength="30" value="${esc(c.name)}" placeholder="${esc(autoName(c))}" aria-label="カード名">${c.auto?'':'<button type="button" data-a="autoName" style="white-space:nowrap">自動に戻す</button>'}</div>
+  ${body}<div class="flex" style="margin-top:16px"><button type="button" data-a="dup" data-i="${S.sel}">複製</button><button type="button" data-a="del" data-i="${S.sel}">削除</button></div></section>`;
+ }
+ if(c){const k=cCost(c);prev+=`${cardH(c)}<div class="total">合計コスト<br><strong>${k}</strong><p>手札 ${k} 枚を墓地へ${c.type==='atk'&&c.texts.length>1?'（全テキスト発動時）':''}</p></div>`}
+ prev+=`<button type="button" class="primary" data-a="useDeck">このデッキで対戦設定へ</button><p></p>${ro?'':'<button type="button" data-a="allAuto">全カードを自動の名前に</button><p></p>'}<button type="button" data-a="openM" data-v="cfg">コストの数値</button><p></p><button type="button" data-a="openM" data-v="json">JSON 入出力</button></section>`;
+ return`<div class="builder">${track}${edit}${prev}</div>`;
+}
+function editModalH(){
+ if(S.modal==='delDeck')return modalH(`「${edDeck().name}」を削除しますか？`,'<p>このデッキは元に戻せません。</p>','<button type="button" class="primary" data-a="delDeckOk">削除する</button>','closeM');
+ if(S.modal==='json')return modalH('JSON 入出力',`<p>マイデッキの書き出し <button type="button" data-a="copy" style="padding:3px 10px">コピー</button></p><textarea id="exp" class="nameinput" readonly rows="4" aria-label="書き出し">${esc(JSON.stringify(lib.mine))}</textarea><p>読み込み（貼り付け）。読み込んだデッキはマイデッキに追加されます。</p><textarea id="imp" class="nameinput" rows="4" aria-label="読み込み"></textarea>`,'<button type="button" class="primary" data-a="import">読み込む</button>','closeM');
+ if(S.modal==='cfg'){
+  const num=(k,l)=>`<label class="modalrow"><span>${l}</span><input type="number" id="c-${k}" data-f="cfg" data-k="${k}" value="${cfg[k]}" class="nameinput" style="width:80px;text-align:right"></label>`;
+  return modalH('コストの数値（仮）',`<p class="subtitle">変えると、すべてのカードのコストに反映されます。</p>${num('addText','テキストを1つ追加')}${num('step','枚数を1増やす')}${num('anySel','任意に選ぶ')}${num('lockLong','期間を次のターンまで延ばす')}${num('rainbow','何色としても使える（場）')}${num('resist','ロックが効かない（場）')}<label class="modalrow"><input type="checkbox" id="c-decay" data-f="decay"${cfg.decay?' checked':''}><span>ターン開始時に墓地の一番古いカードを除外する</span></label>`,'<button type="button" data-a="resetCfg">初期値に戻す</button><button type="button" class="primary" data-a="closeM">閉じる</button>');
+ }
+ return'';
+}
+
+/* ================= 描画 ================= */
+function render(){
+ document.body.classList.toggle('light',!!S.light);
+ const body=(S.view==='edit'?editH()+editModalH():playH()+playModalH())+commonModalH();
+ document.getElementById('root').innerHTML=headerH()+'<main>'+body+'</main>'+(S.msg?`<div class="toast" role="status">${esc(S.msg)}</div>`:'');
+ schedule();
+}
+
+/* ================= 操作 ================= */
+const MUT=['up','down','dup','del','addF','addA','allAuto','kind','verb','cnt','swatch','addT','delT','autoName'];
+function act(a,d){
+ const dk=edDeck(),D=dk.cards,i=+d.i;
+ if(MUT.includes(a)&&isTpl(dk.id))return;
+ if(G&&G.pending&&['pick','tog','ok','cancel'].includes(a)&&isBot(actor(G)))return;
+ switch(a){
+ case'tab':S.view=d.v;S.modal=null;break;
+ case'sel':S.sel=i;break;
+ case'up':if(i>0){[D[i-1],D[i]]=[D[i],D[i-1]];S.sel=i-1}break;
+ case'down':if(i<D.length-1){[D[i+1],D[i]]=[D[i],D[i+1]];S.sel=i+1}break;
+ case'dup':if(D[i]){D.splice(i+1,0,clone(D[i]));S.sel=i+1}break;
+ case'del':if(D[i]){D.splice(i,1);S.sel=Math.max(0,Math.min(S.sel,D.length-1))}break;
+ case'addF':D.push(F(1));S.sel=D.length-1;break;
+ case'addA':D.push(A('',T('mill')));S.sel=D.length-1;break;
+ case'allAuto':D.forEach(c=>{c.auto=true;sync(c)});break;
+ case'kind':{const c=edc();c.type=d.k;c.texts=c.texts||[];if(c.type==='atk'&&!c.texts.length)c.texts=[T('mill')];if(!c.color)c.color=1;sync(c);break}
+ case'verb':{const c=edc(),j=+d.j;c.texts[j]=T(d.k,c.texts[j].n);sync(c);break}
+ case'cnt':{const c=edc(),t=c.texts[+d.j];t.n=Math.min(4,Math.max(1,(t.n||1)+ +d.d));sync(c);break}
+ case'swatch':{const c=edc();c.color=+d.c;sync(c);break}
+ case'addT':edc().texts.push(T('mill'));sync(edc());break;
+ case'delT':edc().texts.splice(+d.j,1);sync(edc());break;
+ case'autoName':edc().auto=true;sync(edc());break;
+ case'newDeck':{const id='m-'+uid();lib.mine.push({id,name:'新しいデッキ',cards:[]});S.edit=id;S.sel=0;break}
+ case'copyDeck':{const id='m-'+uid();lib.mine.push({id,name:dk.name.replace(/（コピー）$/,'')+'（コピー）',cards:clone(dk.cards).map(c=>{delete c.uid;return c})});S.edit=id;S.sel=0;flash('マイデッキにコピーしました');return persist()}
+ case'delDeck':S.modal='delDeck';break;
+ case'delDeckOk':{lib.mine=lib.mine.filter(m=>m.id!==dk.id);setup.p.forEach(p=>{if(p.deck===dk.id)p.deck=lib.mine[0].id});S.edit=lib.mine[0].id;S.sel=0;S.modal=null;break}
+ case'useDeck':setup.p[0].deck=dk.id;S.modal='setup';break;
+ case'suCtl':setup.p[i].ctl=d.v;break;
+ case'suSpeed':setup.speed=+d.v;break;
+ case'sim':runSim(S.simN||100);return persist();
+ case'theme':S.light=!S.light;break;
+ case'openM':S.modal=d.v;break;
+ case'closeM':S.modal=d.v||null;break;
+ case'resetCfg':setCfg(DEF_CFG);break;
+ case'copy':try{navigator.clipboard.writeText(JSON.stringify(lib.mine)).then(()=>flash('コピーしました'),()=>flash('コピーできませんでした。欄から手動でコピーしてください'))}catch(e){flash('コピーできませんでした')}return;
+ case'import':try{
+   let v=JSON.parse(document.getElementById('imp').value);
+   if(v&&Array.isArray(v.p1)&&Array.isArray(v.p2))v=[{name:'読み込み1',cards:v.p1},{name:'読み込み2',cards:v.p2}];
+   if(!Array.isArray(v)||!v.length)throw 0;
+   const add=v.map((m,k)=>{if(!m||!Array.isArray(m.cards))throw 0;return{id:'m-'+uid(),name:String(m.name||'読み込み'+(k+1)).slice(0,24),cards:m.cards.map(normalizeCard)}});
+   lib.mine.push(...add);S.edit=add[0].id;S.sel=0;S.modal=null;persist();flash(`${add.length}個のデッキを読み込みました`);return
+  }catch(e){flash('読み込めませんでした（形式を確認してください）');return}
+ case'logT':S.log=!S.log;break;
+ case'exile':S.modal='exile:'+d.i;break;
+ case'play':if(isBot(G.cur))return;tryPlay(G,d.z,d.u);break;
+ case'draw':if(isBot(G.cur))return;draw(G);break;
+ case'end':if(isBot(G.cur))return;endTurn(G);break;
+ case'undo':if(hist.length){if(botTimer){clearTimeout(botTimer);botTimer=null}G=restore(hist.pop());while(hist.length&&G.winner==null&&isBot(G.cur)&&G.ps.some(p=>p.ctl!=='bot'))G=restore(hist.pop());S.modal=null}break;
+ case'new':if(botTimer){clearTimeout(botTimer);botTimer=null}newGame();S.view='play';S.modal=null;break;
+ case'pick':{const pd=G.pending;if(!pd)break;const s=pd.sel,k=s.indexOf(d.u);if(k>=0)s.splice(k,1);else if(s.length<pd.need)s.push(d.u);else if(pd.need===1){s[0]=d.u}break}
+ case'tog':{const pd=G.pending,j=+d.j,k=pd.on.indexOf(j);if(k>=0)pd.on.splice(k,1);else{pd.on.push(j);pd.on.sort((a,b)=>a-b)}break}
+ case'ok':{const pd=G.pending;if(!pd)break;if(pd.kind==='texts')chooseTexts(G,pd.on.slice());else confirmPick(G);break}
+ case'cancel':cancelPending(G);break;
+ }
+ persist();render();
+}
+function setField(el){
+ const f=el.dataset.f;
+ if(f==='hide'){S.hide=el.checked;return render()}
+ if(f==='showBot'){S.showBot=el.checked;return render()}
+ if(f==='cfg'){const v=+el.value;setCfg({...cfg,[el.dataset.k]:isFinite(v)?v:0});persist();return render()}
+ if(f==='decay'){setCfg({...cfg,decay:el.checked});persist();return render()}
+ if(f==='editDeck'){S.edit=el.value;S.sel=0;return render()}
+ if(f==='suDeck'){setup.p[+el.dataset.i].deck=el.value;persist();return render()}
+ if(f==='simN'){S.simN=+el.value||100;return render()}
+ const dk=edDeck();if(isTpl(dk.id))return;
+ if(f==='deckName'){dk.name=el.value.trim().slice(0,24)||'名無しのデッキ';persist();return render()}
+ const c=edc();if(!c)return;const j=+el.dataset.j;
+ switch(f){
+ case'name':{const v=el.value.trim().slice(0,30);if(v&&v!==autoName(c)){c.name=v;c.auto=false}else c.auto=true;break}
+ case'rainbow':c.rainbow=el.checked;break;
+ case'resist':c.resist=el.checked;break;
+ case'sel':c.texts[j].sel=el.checked?'any':'new';break;
+ case'period':c.texts[j].period=el.checked?'long':'short';break;
+ }
+ sync(c);persist();render();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;if(b.tagName==='INPUT'&&b.type==='checkbox'){act(b.dataset.a,b.dataset);return}e.preventDefault();act(b.dataset.a,b.dataset)});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.f)setField(t)});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){if(G&&G.pending&&G.pending.kind!=='pick'&&!isBot(actor(G))){cancelPending(G);render()}else if(S.modal&&S.modal!=='seen'){S.modal=null;render()}return}
+ const t=e.target;if((e.key==='Enter'||e.key===' ')&&t.getAttribute&&t.getAttribute('role')==='button'&&t.dataset.a){e.preventDefault();act(t.dataset.a,t.dataset)}
+});
+/* デッキトラックのドラッグで並べ替え */
+document.addEventListener('dragstart',e=>{const r=e.target.closest&&e.target.closest('[data-drag]');if(!r)return;S.drag=+r.dataset.drag;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',r.dataset.drag)}catch(_){}});
+document.addEventListener('dragover',e=>{if(S.drag!=null&&e.target.closest&&e.target.closest('[data-drag]'))e.preventDefault()});
+document.addEventListener('drop',e=>{const r=e.target.closest&&e.target.closest('[data-drag]');if(!r||S.drag==null)return;e.preventDefault();const dk=edDeck();if(isTpl(dk.id))return;const D=dk.cards,from=S.drag,to=+r.dataset.drag;S.drag=null;if(from===to)return;const[x]=D.splice(from,1);D.splice(to,0,x);S.sel=to;persist();render()});
+document.addEventListener('dragend',()=>{S.drag=null});
+
+
+/* ================= 起動 ================= */
+const okDeckRef = id => TEMPLATES.some(t => t.id === id) || lib.mine.some(m => m.id === id);
+function boot() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (s) {
+      if (s.lib && Array.isArray(s.lib.mine) && s.lib.mine.length) lib = s.lib;
+      else if (s.decks && Array.isArray(s.decks.p1) && Array.isArray(s.decks.p2)) lib = { mine: [{ id: 'm-1', name: 'マイデッキ1', cards: s.decks.p1 }, { id: 'm-2', name: 'マイデッキ2', cards: s.decks.p2 }] };
+      setCfg(s.cfg);
+      if (s.setup && Array.isArray(s.setup.p)) setup = s.setup;
+    }
+  } catch (e) {}
+  setup.p.forEach(p => { if (!okDeckRef(p.deck)) p.deck = lib.mine[0].id; if (p.ctl !== 'bot') p.ctl = 'human'; });
+  if (!okDeckRef(S.edit)) S.edit = lib.mine[0].id;
+  newGame();
+  render();
+}
+boot();

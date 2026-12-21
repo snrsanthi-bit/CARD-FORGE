@@ -5,13 +5,43 @@
 
 ## 動かし方
 
-`index.html` をブラウザで開くだけで動きます（ビルド不要・依存なし）。
+ES Modules を使っているので、`index.html` をダブルクリックで開くのではなく、ローカルサーバー経由で開きます（依存パッケージはありません）。
+
+```
+npm run serve        # = python3 -m http.server 8000
+# → http://localhost:8000 を開く
+```
+
+GitHub Pages（main / root）にそのまま置いても動きます。
 
 - **対戦**：⚙「対戦設定」で、P1・P2のデッキ（テンプレート／マイデッキ）と「人が操作／BOT」を選ぶ
 - **デッキ編集**：20枚の並び順とカードのテキストを編集する。テンプレートは「コピーしてマイデッキにする」で編集できる
 - **シミュレーション**：対戦設定から、BOT同士を50〜300戦させて勝率を出す
 
 デッキと設定はブラウザの localStorage に保存されます。JSON入出力でマイデッキを書き出し・読み込みできます。
+
+## 開発
+
+Node.js 18 以上。
+
+```
+npm test                          # engine のテスト（node --test）
+npm run sim                       # テンプレート全組み合わせの勝率表（各300戦）
+npm run sim -- t-rush t-mono 1000 # 2つのデッキを指定して1000戦
+npm run sim -- --decks my.json    # JSON入出力で書き出したマイデッキも対象にする
+```
+
+### 構成
+
+| フォルダ | 役割 | 依存してよいもの |
+|---|---|---|
+| `engine/` | ルール（色・動詞・コスト・命名）と対戦の進行。DOMに触れない | なし |
+| `bot/` | 単純なbot | engine |
+| `sim/` | bot同士の高速対戦と集計（`simulate.js`）、NodeのCLI（`cli.js`） | engine, bot |
+| `ui/` | 画面・操作・保存（`main.js`）、見た目（`style.css`） | すべて |
+| `test/` | engine のテスト | engine, sim |
+
+ルールを変えるときは `engine/` だけを直し、`npm test` と `npm run sim` で壊れていないか・勝率がどう動いたかを確かめる。
 
 ## 設計方針
 
@@ -80,12 +110,12 @@ MVP後に色4（墓地誘発）・色5（山札誘発）を追加予定。
 
 ## これから
 
-- [ ] `index.html` を engine（ルール）／bot／sim（Nodeで回すシミュレーション）／ui に分割する
-- [ ] engine のテストを書く
+- [x] engine／bot／sim／ui に分割する
+- [x] engine のテストを書く
 - [ ] 膠着の対策ルールを決める
 - [ ] 誘発効果（色4・色5）、カウンター、デッキ補充を設計する
 
 ## ファイル
 
-- `index.html` … 試作アプリ一式（The Midnight Club デザイン）
+- `index.html` … 画面の入口（`ui/main.js` を読み込むだけ）
 - `docs/stitch-ui-brief.md` … Google Stitch にUIを作らせたときの仕様書

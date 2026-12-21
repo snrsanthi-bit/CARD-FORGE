@@ -1,0 +1,90 @@
+// 単純なbot。engine にだけ依存する。
+// 方針：山札を減らす効果（勝ち筋）を優先し、払えるコストの範囲で一番得なテキストの組み合わせを撃つ。
+// 最後の1枚は引かない（自分から負けに行かない）。
+import { cCost, costOf } from '../engine/rules.js';
+import { me, opp, avail, fireIdx, draw, endTurn, tryPlay, chooseTexts, confirmPick } from '../engine/game.js';
+
+// テキスト1つの価値
+export function textVal(t, p, o) {
+  const n = t.n || 1;
+  switch (t.v) {
+    case 'mill': case 'bexile': return Math.min(n, o.deck.length) * 3;
+    case 'force': return Math.min(n, o.deck.length) * 2.2;
+    case 'gexile': return Math.min(n, o.grave.length) * 1.2;
+    case 'hdisc': return Math.min(n, o.hand.length) * 1.6;
+    case 'hexile': return Math.min(n, o.hand.length) * 2;
+    case 'lock': return o.field.some(f => !f.card.resist && !f.lock) ? (t.period === 'long' ? 3 : 1.2) : 0;
+    case 'draw': return p.deck.length > n + 2 ? n * 1.2 : -50;
+  }
+  return 0;
+}
+const deckDmg = (t, o) => ['mill', 'bexile', 'force'].includes(t.v) ? Math.min(t.n || 1, o.deck.length) : 0;
+
+// 発動するテキストの組み合わせを全部試して、一番良いものを返す
+export function planCard(p, o, c, z) {
+  const fi = fireIdx(p, c); if (!fi.length) return null;
+  const have = p.hand.length - (z === 'hand' ? 1 : 0);
+  let best = null;
+  for (let m = 1; m < (1 << fi.length); m++) {
+    const S = fi.filter((_, k) => m >> k & 1), cost = costOf(c, S);
+    if (cost > have) continue;
+    let v = S.reduce((a, i) => a + textVal(c.texts[i], p, o), 0);
+    if (S.reduce((a, i) => a + deckDmg(c.texts[i], o), 0) >= o.deck.length) v += 100; // とどめ
+    const score = v - cost * 1.5 - (z === 'hand' ? 0.8 : 0);
+    if (!best || score > best.score) best = { S, score, cost };
+  }
+  return best;
+}
+
+// 手放しても惜しくない順の目安（小さいほど手放してよい）
+export function keepVal(p, c) {
+  if (c.type === 'field') {
+    if (c.rainbow) return 4;
+    const [cnt] = avail(p);
+    return cnt[c.color] >= 2 ? 0.5 : cnt[c.color] === 1 ? 1.5 : 3;
+  }
+  return 2 + (c.texts || []).length;
+}
+
+function pickTargets(g, pd) {
+  const [pi, z] = pd.src, P = g.ps[pi];
+  if (pd.act === 'lock') {
+    const [cnt] = avail(P);
+    const rank = f => f.lock ? 9 : f.card.rainbow ? -1 : cnt[f.card.color]; // 唯一の色の供給源を止めたい
+    return P.field.filter(f => !f.card.resist).sort((a, b) => rank(a) - rank(b)).slice(0, pd.need).map(f => f.card.uid);
+  }
+  const own = pd.who === pi; // 自分の手札から選ぶなら要らないもの、相手の墓地から選ぶなら要るもの
+  return P[z].slice().sort((a, b) => own ? keepVal(P, a) - keepVal(P, b) : keepVal(P, b) - keepVal(P, a)).slice(0, pd.need).map(c => c.uid);
+}
+
+/** botが1手だけ進める。対戦が終わるまで繰り返し呼ぶ。 */
+export function botStep(g) {
+  if (g.winner != null) return;
+  const pd = g.pending;
+  if (pd) {
+    if (pd.kind === 'texts') return chooseTexts(g, g.botPlan && g.botPlan.uid === pd.uid ? g.botPlan.S : pd.fi);
+    if (pd.kind === 'cost') {
+      const p = me(g);
+      pd.sel = p.hand.filter(c => c.uid !== pd.uid).sort((a, b) => keepVal(p, a) - keepVal(p, b)).slice(0, pd.need).map(c => c.uid);
+      return confirmPick(g);
+    }
+    pd.sel = pickTargets(g, pd); return confirmPick(g);
+  }
+  const p = me(g), o = opp(g);
+  g.botActs = (g.botActs || 0) + 1;
+  if (g.botActs > 40) return endTurn(g);
+  // 場のカードを出す（コスト0、または手札に余裕があるとき）
+  for (const z of ['grave', 'hand']) {
+    const f = p[z].find(c => c.type === 'field' && (cCost(c) === 0 || p.hand.length - (z === 'hand' ? 1 : 0) - cCost(c) >= 2));
+    if (f) return tryPlay(g, z, f.uid);
+  }
+  let best = null;
+  for (const z of ['grave', 'hand']) for (const c of p[z]) {
+    if (c.type === 'field') continue;
+    const pl = planCard(p, o, c, z);
+    if (pl && (!best || pl.score > best.score)) best = Object.assign(pl, { z, uid: c.uid });
+  }
+  if (!g.drew && p.deck.length > 1 && (p.hand.length <= 2 || !best || best.score <= 0)) return draw(g);
+  if (best && best.score > 0) { g.botPlan = { uid: best.uid, S: best.S }; return tryPlay(g, best.z, best.uid); }
+  return endTurn(g);
+}
