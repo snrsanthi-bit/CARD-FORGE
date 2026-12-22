@@ -83,3 +83,4 @@ textarea.nameinput{font:12px/1.4 ui-monospace,Menlo,monospace;resize:vertical}
 .deckname{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:2px auto 0}
 .simbar{height:8px;background:#ffffff14;border-radius:4px;overflow:hidden;margin:-2px 0 10px}.simbar i{display:block;height:100%;background:var(--gold)}
 select.nameinput{width:100%}
+.effect.trig{font-weight:800}

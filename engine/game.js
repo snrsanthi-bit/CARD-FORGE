@@ -1,6 +1,6 @@
 // 対戦の進行。状態 g を受け取って書き換える純粋なロジック（DOMに触れない）。
 // 画面側は、操作の前後で render するだけ。
-import { cfg, VERBS, tReq, tCost, costOf, cCost } from './rules.js';
+import { cfg, VERBS, tReq, costOf, cCost } from './rules.js';
 
 // 画面側が差し込むフック。save は「元に戻す」用のスナップショット、notify はエラー表示
 export const hooks = { save: null, notify: null };
@@ -32,22 +32,24 @@ export function createGame(seats, { rng = Math.random, first } = {}) {
   }));
   ps.forEach(p => p.hand.push(...p.deck.splice(0, 2)));
   if (first == null) first = rng() < 0.5 ? 0 : 1;
-  const g = { ps, cur: first, first, turn: 1, drew: false, winner: null, pending: null, res: null, log: [], botActs: 0, botPlan: null, idle: 0, acted: false, rng };
+  // res：解決中のカードのスタック（誘発が割り込むと上に積まれる）。空のときは null
+  const g = { ps, cur: first, first, turn: 1, drew: false, winner: null, pending: null, res: null, log: [], botActs: 0, botPlan: null, rng };
   log(g, `${ps[0].deckName} 対 ${ps[1].deckName}。コイントスで${ps[first].name}が先攻`);
+  startTurn(g);
   return g;
 }
 
 // ---- 色 ----
 export function avail(p) {
   const c = { 1: 0, 2: 0, 3: 0 }; let r = 0;
-  p.field.forEach(f => { if (f.lock) return; if (f.card.rainbow) r++; else c[f.card.color]++; });
+  p.field.forEach(f => { if (f.lock) return; if (f.card.rainbow) r++; else c[f.card.color] = (c[f.card.color] || 0) + 1; });
   return [c, r];
 }
 export function ok(p, req) {
-  const [c, r] = avail(p), need = { 1: 0, 2: 0, 3: 0 };
-  req.forEach(x => need[x]++);
+  const [c, r] = avail(p), need = {};
+  req.forEach(x => need[x] = (need[x] || 0) + 1);
   let d = 0;
-  for (const k in need) d += Math.max(0, need[k] - c[k]);
+  for (const k in need) d += Math.max(0, need[k] - (c[k] || 0));
   return d <= r;
 }
 export const fireIdx = (p, c) => (c.texts || []).map((t, i) => ok(p, tReq(t)) ? i : -1).filter(i => i >= 0);
@@ -55,9 +57,11 @@ export const nowCost = (p, c, only) => c.type === 'field' ? cCost(c) : costOf(c,
 export function minCost(p, c) {
   if (c.type === 'field') return cCost(c);
   const fi = fireIdx(p, c);
-  return fi.length ? Math.min(...fi.map(i => tCost(c.texts[i]))) : 0;
+  return fi.length ? Math.min(...fi.map(i => costOf(c, [i]))) : costOf(c, []);
 }
 export const canPay = (p, c, z) => p.hand.length - (z === 'hand' ? 1 : 0) >= minCost(p, c);
+// 誘発できるか：誘発付きの攻撃カードなら、場の色に関係なく誘発できる（中のテキストは色がある分だけ発動）
+export const canTrigger = (p, c) => !!(c && c.type === 'atk' && c.trigger);
 
 // ---- 勝敗 ----
 export function checkLO(g) {
@@ -65,28 +69,44 @@ export function checkLO(g) {
   const o = opp(g), p = me(g);
   if (o.deck.length === 0) { g.winner = g.cur; log(g, `${o.name}の山札が0枚になり、${p.name}の勝ち`); }
   else if (p.deck.length === 0) { g.winner = 1 - g.cur; log(g, `${p.name}の山札が0枚になり、${o.name}の勝ち`); }
+  if (g.winner != null) { g.res = null; g.pending = null; }
   return g.winner != null;
 }
 
+// ---- ドロー（1枚ずつ。誘発できるカードを引いたら、そこで止めて使うか聞く） ----
+// d: { who, left, done, why }。途中で止まったら d を残しておき、続きから再開する
+function drawSome(g, d) {
+  const P = g.ps[d.who];
+  while (d.left > 0 && P.deck.length) {
+    const c = P.deck.shift(); P.hand.push(c); d.left--; d.done++;
+    if (canTrigger(P, c)) {
+      g.pending = { kind: 'trigger', who: d.who, uid: c.uid };
+      return 'wait';
+    }
+  }
+  d.left = 0;
+  if (d.done && d.why) log(g, `  ${d.why === 'self' ? '' : P.name + 'に'}${d.done}枚${d.why === 'self' ? '引いた' : '引かせた'}`);
+  return null;
+}
+
 // ---- ターン ----
+// ターン開始：墓地の一番古いカードを除外 → 1枚ドロー（必須）。最後の1枚を引いて山札が0枚になったら負け
 function startTurn(g) {
   const p = me(g);
   if (cfg.decay && p.grave.length) { const c = p.grave.shift(); p.exile.push(c); log(g, `墓地の一番古い「${c.name}」を除外（膠着対策）`); }
-}
-export function draw(g) {
-  if (g.drew || g.winner != null || g.pending || g.res) return;
-  const p = me(g); if (!p.deck.length) return;
-  save(g); p.hand.push(p.deck.shift()); g.drew = true; g.acted = true;
-  log(g, `1枚ドロー（残り山札 ${p.deck.length}）`); checkLO(g);
+  g.drew = true;
+  if (p.deck.length) {
+    log(g, `1枚ドロー（残り山札 ${p.deck.length - 1}）`);
+    const d = { who: g.cur, left: 1, done: 0, why: null };
+    if (drawSome(g, d) === 'wait') { g.res = [{ card: null, owner: g.cur, draw: d }]; return; } // 誘発の判断を待つ
+  }
+  checkLO(g);
 }
 export function endTurn(g) {
   if (g.winner != null || g.pending || g.res) return;
   save(g); log(g, 'ターンエンド');
   g.ps.forEach(p => p.field.forEach(f => { if (f.lock && f.lock.exp <= g.turn) f.lock = null; }));
-  // 仮の処理：両者が3ターン続けて何もしなければ膠着として引き分け（winner = -1）
-  g.idle = g.acted ? 0 : (g.idle || 0) + 1; g.acted = false;
-  if (g.idle >= 6) { g.winner = -1; log(g, '両者が3ターン続けて何もしなかったため、膠着で引き分け（仮の処理）'); return; }
-  g.turn++; g.cur = 1 - g.cur; g.drew = false; g.botActs = 0; g.botPlan = null;
+  g.turn++; g.cur = 1 - g.cur; g.botActs = 0; g.botPlan = null;
   startTurn(g);
 }
 
@@ -96,7 +116,7 @@ export function tryPlay(g, z, u) {
   const p = me(g), card = p[z].find(c => c.uid === u); if (!card) return;
   if (card.type !== 'field') {
     const fi = fireIdx(p, card);
-    if (fi.length > 1) { g.pending = { kind: 'texts', zone: z, uid: u, on: fi.slice(), fi }; return; }
+    if (fi.length > 1) { g.pending = { kind: 'texts', zone: z, uid: u, on: fi.slice(), fi, who: g.cur }; return; }
     return payFor(g, z, u, fi);
   }
   payFor(g, z, u, null);
@@ -105,10 +125,10 @@ export function payFor(g, z, u, only) {
   const p = me(g), card = p[z].find(c => c.uid === u), cost = nowCost(p, card, only), have = p.hand.length - (z === 'hand' ? 1 : 0);
   if (have < cost) { notify(g, `手札が足りません（手札から${cost}枚必要）`); return; }
   if (cost === 0) return doPlay(g, z, u, [], only);
-  g.pending = { kind: 'cost', zone: z, uid: u, need: cost, sel: [], only };
+  g.pending = { kind: 'cost', zone: z, uid: u, need: cost, sel: [], only, who: g.cur };
 }
 function doPlay(g, z, u, costs, only) {
-  save(g); g.acted = true;
+  save(g);
   const p = me(g), card = p[z].find(c => c.uid === u);
   p[z] = p[z].filter(c => c.uid !== u);
   const from = z === 'grave' ? '墓地から' : '';
@@ -119,37 +139,59 @@ function doPlay(g, z, u, costs, only) {
     log(g, `  コストとして${m.map(c => c.name).join('、')}を墓地へ`);
   }
   if (card.type === 'field') { p.field.push({ card, lock: null }); return; }
-  g.res = { card, i: 0, only: only || fireIdx(p, card) };
+  pushFrame(g, card, g.cur, only || fireIdx(p, card));
   resolve(g);
 }
+const pushFrame = (g, card, owner, only) => { (g.res = g.res || []).push({ card, owner, i: 0, only, draw: null }); };
+
+// スタックの一番上から順に解決する。誘発や対象選択で止まったら抜け、選択が済んだらまた呼ばれる
 function resolve(g) {
-  const r = g.res, p = me(g), o = opp(g);
-  while (r.i < r.card.texts.length) {
-    const t = r.card.texts[r.i]; r.i++;
-    if (!r.only.includes(r.i - 1)) { log(g, `  ${ok(p, tReq(t)) ? '発動しない（選ばなかった）' : '不発（色が足りない）'}：${VERBS[t.v].name}`); continue; }
-    if (effect(g, t, p, o) === 'wait') return;
-    if (checkLO(g)) break;
+  while (g.res && g.res.length) {
+    const fr = g.res[g.res.length - 1];
+    if (fr.draw) {
+      if (fr.draw.left > 0 && drawSome(g, fr.draw) === 'wait') return; // ドローの途中で誘発
+      fr.draw = null;
+    }
+    if (!fr.card) { g.res.pop(); continue; } // ターン開始のドローだけの枠
+    if (checkLO(g)) return;
+    const p = g.ps[fr.owner], o = g.ps[1 - fr.owner];
+    if (fr.i < fr.card.texts.length) {
+      const t = fr.card.texts[fr.i]; fr.i++;
+      if (!fr.only.includes(fr.i - 1)) { log(g, `  ${ok(p, tReq(t)) ? '発動しない（選ばなかった）' : '不発（色が足りない）'}：${VERBS[t.v].name}`); continue; }
+      if (effect(g, t, fr, p, o) === 'wait') return;
+      continue;
+    }
+    p.exile.push(fr.card); g.res.pop();
   }
-  p.exile.push(r.card); g.res = null; checkLO(g);
+  g.res = null;
+  checkLO(g);
 }
-function effect(g, t, p, o) {
-  const n = t.n || 1;
+function effect(g, t, fr, p, o) {
+  const n = t.n || 1, own = fr.owner, other = 1 - fr.owner;
   switch (t.v) {
     case 'mill': { const m = o.deck.splice(0, n); o.grave.push(...m); log(g, `  ${o.name}の山札を${m.length}枚削った`); break; }
     case 'gexile': {
       if (t.sel === 'any' && o.grave.length) {
         const k = Math.min(n, o.grave.length);
-        g.pending = { kind: 'pick', who: g.cur, title: `${o.name}の墓地から${k}枚選んで除外`, src: [1 - g.cur, 'grave'], need: k, sel: [], act: 'exile' };
+        g.pending = { kind: 'pick', who: own, title: `${o.name}の墓地から${k}枚選んで除外`, src: [other, 'grave'], need: k, sel: [], act: 'exile' };
         return 'wait';
       }
       const m = o.grave.splice(Math.max(0, o.grave.length - n)); o.exile.push(...m); log(g, `  ${o.name}の墓地から${m.length}枚除外`); break;
     }
     case 'bexile': { const m = o.deck.splice(Math.max(0, o.deck.length - n)); o.exile.push(...m); log(g, `  ${o.name}の山札の下から${m.length}枚除外`); break; }
-    case 'draw': { const m = p.deck.splice(0, n); p.hand.push(...m); log(g, `  ${m.length}枚引いた`); break; }
-    case 'force': { const m = o.deck.splice(0, n); o.hand.push(...m); log(g, `  ${o.name}に${m.length}枚引かせた`); break; }
+    case 'draw': fr.draw = { who: own, left: n, done: 0, why: 'self' }; return drawSome(g, fr.draw);
+    case 'force': fr.draw = { who: other, left: n, done: 0, why: 'force' }; return drawSome(g, fr.draw);
+    case 'recycle': {
+      if (t.sel === 'any' && p.grave.length) {
+        const k = Math.min(n, p.grave.length);
+        g.pending = { kind: 'pick', who: own, title: `自分の墓地から${k}枚選んで山札の下へ`, src: [own, 'grave'], need: k, sel: [], act: 'recycle' };
+        return 'wait';
+      }
+      const m = p.grave.splice(0, n); p.deck.push(...m); log(g, `  墓地から${m.length}枚を山札の下へ（残り山札 ${p.deck.length}）`); break;
+    }
     case 'lock': {
       if (!o.field.some(f => !f.card.resist)) { log(g, '  止められる場のカードがない'); break; }
-      g.pending = { kind: 'pick', who: g.cur, title: `${o.name}の場のカードを1枚選んで止める`, src: [1 - g.cur, 'field'], need: 1, sel: [], act: 'lock', period: t.period };
+      g.pending = { kind: 'pick', who: own, title: `${o.name}の場のカードを1枚選んで止める`, src: [other, 'field'], need: 1, sel: [], act: 'lock', period: t.period };
       return 'wait';
     }
     case 'hdisc': {
@@ -160,24 +202,46 @@ function effect(g, t, p, o) {
     case 'hexile': {
       const k = Math.min(n, o.hand.length);
       if (!k) { log(g, `  ${o.name}の手札がない`); break; }
-      g.pending = { kind: 'pick', who: 1 - g.cur, title: `${o.name}が手札から${k}枚選んで除外`, src: [1 - g.cur, 'hand'], need: k, sel: [], act: 'exile' };
+      g.pending = { kind: 'pick', who: other, title: `${o.name}が手札から${k}枚選んで除外`, src: [other, 'hand'], need: k, sel: [], act: 'exile' };
       return 'wait';
     }
   }
 }
 
 // ---- 保留中の選択（g.pending）を進める ----
+// 誘発を使うかどうか（任意）。使うならその場でコスト0で解決し、終わったら元の処理の続きに戻る
+export function useTrigger(g, yes) {
+  const pd = g.pending; if (!pd || pd.kind !== 'trigger') return;
+  g.pending = null;
+  const P = g.ps[pd.who], card = P.hand.find(c => c.uid === pd.uid);
+  if (yes && card) {
+    save(g);
+    P.hand = P.hand.filter(c => c.uid !== pd.uid);
+    log(g, `  ${P.name}が「${card.name}」を誘発で使用（コスト0）`);
+    const fi = fireIdx(P, card);
+    if (fi.length > 1) { g.pending = { kind: 'texts', trigger: true, card, on: fi.slice(), fi, who: pd.who }; return; }
+    pushFrame(g, card, pd.who, fi);
+  }
+  resolve(g);
+}
 // テキスト選択を確定する
 export function chooseTexts(g, on) {
   const pd = g.pending; if (!pd || pd.kind !== 'texts') return;
-  g.pending = null; payFor(g, pd.zone, pd.uid, on.filter(i => pd.fi.includes(i)));
+  g.pending = null;
+  const sel = on.filter(i => pd.fi.includes(i));
+  if (pd.trigger) { pushFrame(g, pd.card, pd.who, sel); return resolve(g); }
+  payFor(g, pd.zone, pd.uid, sel);
 }
 // コストのカード、または対象を確定する（pd.sel に uid が入っていること）
 export function confirmPick(g) {
   const pd = g.pending; if (!pd || pd.sel.length !== pd.need) return;
   if (pd.kind === 'cost') { g.pending = null; return doPlay(g, pd.zone, pd.uid, pd.sel, pd.only); }
   const [pi, z] = pd.src, P = g.ps[pi];
-  if (pd.act === 'lock') {
+  if (pd.act === 'recycle') {
+    const m = P.grave.filter(c => pd.sel.includes(c.uid));
+    P.grave = P.grave.filter(c => !pd.sel.includes(c.uid)); P.deck.push(...m);
+    log(g, `  ${m.map(c => c.name).join('、')}を山札の下へ（残り山札 ${P.deck.length}）`);
+  } else if (pd.act === 'lock') {
     const f = P.field.find(f => f.card.uid === pd.sel[0]);
     f.lock = { exp: g.turn + (pd.period === 'long' ? 1 : 0) };
     log(g, `  「${f.card.name}」を止めた（${pd.period === 'long' ? '相手の次のターン終了まで' : 'このターンの間'}）`);
@@ -188,12 +252,13 @@ export function confirmPick(g) {
   }
   g.pending = null; resolve(g);
 }
-export const cancelPending = g => { if (g.pending && g.pending.kind !== 'pick') g.pending = null; };
+// やめられるのは、自分で使い始めたカードのテキスト選択とコストだけ
+export const cancelPending = g => { if (g.pending && (g.pending.kind === 'cost' || (g.pending.kind === 'texts' && !g.pending.trigger))) g.pending = null; };
 // 選択の候補（UIとbotの両方で使う）
 export function pendingItems(g) {
-  const pd = g.pending; if (!pd) return [];
+  const pd = g.pending; if (!pd || !pd.need) return [];
   const [pi, z] = pd.kind === 'cost' ? [g.cur, 'hand'] : pd.src, P = g.ps[pi];
   return z === 'field' ? P.field.filter(f => !f.card.resist).map(f => f.card) : P[z].filter(c => c.uid !== pd.uid);
 }
-// 今、判断する番のプレイヤー（対象選択では選ぶ人）
-export const actor = g => g.winner == null && g.pending && g.pending.kind === 'pick' ? g.pending.who : g.cur;
+// 今、判断する番のプレイヤー（誘発や対象選択では、その人）
+export const actor = g => g.winner == null && g.pending && g.pending.who != null ? g.pending.who : g.cur;

@@ -1,8 +1,8 @@
 // 単純なbot。engine にだけ依存する。
 // 方針：山札を減らす効果（勝ち筋）を優先し、払えるコストの範囲で一番得なテキストの組み合わせを撃つ。
-// 最後の1枚は引かない（自分から負けに行かない）。
+// ドローはターン開始時に自動で行われる。
 import { cCost, costOf } from '../engine/rules.js';
-import { me, opp, avail, fireIdx, draw, endTurn, tryPlay, chooseTexts, confirmPick } from '../engine/game.js';
+import { me, opp, avail, fireIdx, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger } from '../engine/game.js';
 
 // テキスト1つの価値
 export function textVal(t, p, o) {
@@ -15,18 +15,20 @@ export function textVal(t, p, o) {
     case 'hexile': return Math.min(n, o.hand.length) * 2;
     case 'lock': return o.field.some(f => !f.card.resist && !f.lock) ? (t.period === 'long' ? 3 : 1.2) : 0;
     case 'draw': return p.deck.length > n + 2 ? n * 1.2 : -50;
+    // 墓地を山札に戻す（ライフ回復）。山札が少ないほど価値が高い
+    case 'recycle': return Math.min(n, p.grave.length) * (p.deck.length <= 4 ? 3 : p.deck.length <= 8 ? 1.2 : 0.3);
   }
   return 0;
 }
 const deckDmg = (t, o) => ['mill', 'bexile', 'force'].includes(t.v) ? Math.min(t.n || 1, o.deck.length) : 0;
 
-// 発動するテキストの組み合わせを全部試して、一番良いものを返す
-export function planCard(p, o, c, z) {
+// 発動するテキストの組み合わせを全部試して、一番良いものを返す（free：誘発なのでコスト0）
+export function planCard(p, o, c, z, free = false) {
   const fi = fireIdx(p, c); if (!fi.length) return null;
-  const have = p.hand.length - (z === 'hand' ? 1 : 0);
+  const have = free ? Infinity : p.hand.length - (z === 'hand' ? 1 : 0);
   let best = null;
   for (let m = 1; m < (1 << fi.length); m++) {
-    const S = fi.filter((_, k) => m >> k & 1), cost = costOf(c, S);
+    const S = fi.filter((_, k) => m >> k & 1), cost = free ? 0 : costOf(c, S);
     if (cost > have) continue;
     let v = S.reduce((a, i) => a + textVal(c.texts[i], p, o), 0);
     if (S.reduce((a, i) => a + deckDmg(c.texts[i], o), 0) >= o.deck.length) v += 100; // とどめ
@@ -43,7 +45,7 @@ export function keepVal(p, c) {
     const [cnt] = avail(p);
     return cnt[c.color] >= 2 ? 0.5 : cnt[c.color] === 1 ? 1.5 : 3;
   }
-  return 2 + (c.texts || []).length;
+  return 2 + (c.texts || []).length + (c.trigger ? 1 : 0);
 }
 
 function pickTargets(g, pd) {
@@ -52,6 +54,9 @@ function pickTargets(g, pd) {
     const [cnt] = avail(P);
     const rank = f => f.lock ? 9 : f.card.rainbow ? -1 : cnt[f.card.color]; // 唯一の色の供給源を止めたい
     return P.field.filter(f => !f.card.resist).sort((a, b) => rank(a) - rank(b)).slice(0, pd.need).map(f => f.card.uid);
+  }
+  if (pd.act === 'recycle') { // 自分の墓地から山札に戻すなら、良いカードを戻したい
+    return P.grave.slice().sort((a, b) => keepVal(P, b) - keepVal(P, a)).slice(0, pd.need).map(c => c.uid);
   }
   const own = pd.who === pi; // 自分の手札から選ぶなら要らないもの、相手の墓地から選ぶなら要るもの
   return P[z].slice().sort((a, b) => own ? keepVal(P, a) - keepVal(P, b) : keepVal(P, b) - keepVal(P, a)).slice(0, pd.need).map(c => c.uid);
@@ -62,7 +67,12 @@ export function botStep(g) {
   if (g.winner != null) return;
   const pd = g.pending;
   if (pd) {
-    if (pd.kind === 'texts') return chooseTexts(g, g.botPlan && g.botPlan.uid === pd.uid ? g.botPlan.S : pd.fi);
+    if (pd.kind === 'trigger') { // 誘発はコスト0なので、得になるなら使う
+      const P = g.ps[pd.who], c = P.hand.find(x => x.uid === pd.uid), pl = c && planCard(P, g.ps[1 - pd.who], c, 'hand', true);
+      if (pl && pl.score > 0) { g.botPlan = { uid: pd.uid, S: pl.S }; return useTrigger(g, true); }
+      return useTrigger(g, false);
+    }
+    if (pd.kind === 'texts') { const key = pd.trigger ? pd.card.uid : pd.uid; return chooseTexts(g, g.botPlan && g.botPlan.uid === key ? g.botPlan.S : pd.fi); }
     if (pd.kind === 'cost') {
       const p = me(g);
       pd.sel = p.hand.filter(c => c.uid !== pd.uid).sort((a, b) => keepVal(p, a) - keepVal(p, b)).slice(0, pd.need).map(c => c.uid);
@@ -84,7 +94,6 @@ export function botStep(g) {
     const pl = planCard(p, o, c, z);
     if (pl && (!best || pl.score > best.score)) best = Object.assign(pl, { z, uid: c.uid });
   }
-  if (!g.drew && p.deck.length > 1 && (p.hand.length <= 2 || !best || best.score <= 0)) return draw(g);
   if (best && best.score > 0) { g.botPlan = { uid: best.uid, S: best.S }; return tryPlay(g, best.z, best.uid); }
   return endTurn(g);
 }
