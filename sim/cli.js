@@ -5,7 +5,7 @@
 //   node sim/cli.js --decks my.json  … JSON入出力で書き出したマイデッキも対象にする
 import { readFileSync } from 'node:fs';
 import { TEMPLATES } from '../engine/templates.js';
-import { normalizeCard } from '../engine/rules.js';
+import { normalizeCard, deckProblem } from '../engine/rules.js';
 import { simulate } from './simulate.js';
 
 const args = process.argv.slice(2);
@@ -13,7 +13,11 @@ let pool = TEMPLATES.map(t => ({ id: t.id, name: t.name, cards: t.cards }));
 const di = args.indexOf('--decks');
 if (di >= 0) {
   const mine = JSON.parse(readFileSync(args[di + 1], 'utf8'));
-  mine.forEach((m, k) => pool.push({ id: m.id || 'm-' + k, name: m.name, cards: m.cards.map(normalizeCard) }));
+  mine.forEach((m, k) => {
+    const cards = m.cards.map(normalizeCard), pr = deckProblem(cards);
+    if (pr) { console.error(`「${m.name}」は${pr}。シミュレーションから外します`); return; }
+    pool.push({ id: m.id || 'm-' + k, name: m.name, cards });
+  });
   args.splice(di, 2);
 }
 const find = id => pool.find(d => d.id === id || d.name === id) || (console.error(`デッキが見つかりません: ${id}`), process.exit(1));
