@@ -1,6 +1,6 @@
 // 対戦の進行。状態 g を受け取って書き換える純粋なロジック（DOMに触れない）。
 // 画面側は、操作の前後で render するだけ。
-import { cfg, VERBS, tReq, costOf, cCost } from './rules.js';
+import { cfg, VERBS, tReq, costOf, cCost, fieldColors } from './rules.js';
 
 // 画面側が差し込むフック。save は「元に戻す」用のスナップショット、notify はエラー表示
 export const hooks = { save: null, notify: null };
@@ -42,7 +42,8 @@ export function createGame(seats, { rng = Math.random, first } = {}) {
 // ---- 色 ----
 export function avail(p) {
   const c = { 1: 0, 2: 0, 3: 0 }; let r = 0;
-  p.field.forEach(f => { if (f.lock) return; if (f.card.rainbow) r++; else c[f.card.color] = (c[f.card.color] || 0) + 1; });
+  // 場のカードは、止められていなければ自分の色を全部同時に出す（r は旧形式の名残で常に0）
+  p.field.forEach(f => { if (f.lock) return; fieldColors(f.card).forEach(k => { c[k] = (c[k] || 0) + 1; }); });
   return [c, r];
 }
 export function ok(p, req) {

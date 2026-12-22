@@ -25,7 +25,8 @@ test('コスト：無編集0、枚数+1、テキスト追加+1', () => {
   assert.equal(cCost(A('', T('mill', 3))), 2);
   assert.equal(cCost(A('', T('mill'), T('draw'))), 1);
   assert.equal(cCost(A('', T('lock', 1, { period: 'long' }))), 1);
-  assert.equal(cCost(F(1, { rainbow: true, resist: true })), 2);
+  assert.equal(cCost(F(1, { adds: [3], resist: true })), 2);
+  assert.equal(cCost(F(1, { adds: [2, 3] })), 2);
   // 発動するテキストの分だけ数える
   const c = A('', T('mill', 2), T('bexile'));
   assert.equal(costOf(c, [0]), 1);
@@ -42,8 +43,25 @@ test('コストの数値の変更が反映される', () => {
 
 test('自動の名前', () => {
   assert.equal(autoName(A('', T('mill', 3), T('lock', 1, { period: 'long' }))), '三連削り・長封じ');
-  assert.equal(autoName(F(2, { rainbow: true, resist: true })), '堅牢な万色の場');
+  assert.equal(autoName(F(1, { adds: [3], resist: true })), '堅牢な赤青の場');
   assert.equal(autoName(F(3)), '青の場');
+});
+
+test('旧形式の「何色としても使える」は、残りの色を全部足した場として読み込む', () => {
+  const c = normalizeCard({ type: 'field', color: 2, rainbow: true });
+  assert.deepEqual(c.adds, [1, 3]);
+  assert.equal(c.name, '紫赤青の場');
+});
+
+test('色を足した場のカードは、全部の色を同時に出す（1枚で2色の効果を撃てる）', () => {
+  const g = game([F(1, { adds: [3] }), A('足止め', T('lock'))], [F(2)]);
+  const p1 = me(g);
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '赤青の場')); // コスト1：手札（1ターン目に引いた1枚）から払う
+  assert.equal(g.pending.kind, 'cost');
+  g.pending.sel = [p1.hand.find(c => c.name !== '赤青の場' && c.name !== '足止め').uid];
+  confirmPick(g);
+  const c = p1.hand.find(x => x.name === '足止め');
+  assert.deepEqual(fireIdx(p1, c), [0]); // 赤＋青の「止める」が1枚で撃てる
 });
 
 test('読み込んだカードを正しい形に直す', () => {

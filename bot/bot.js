@@ -1,7 +1,7 @@
 // 単純なbot。engine にだけ依存する。
 // 方針：山札を減らす効果（勝ち筋）を優先し、払えるコストの範囲で一番得なテキストの組み合わせを撃つ。
 // ドローはターン開始時に自動で行われる。
-import { cCost, costOf } from '../engine/rules.js';
+import { cCost, costOf, fieldColors } from '../engine/rules.js';
 import { me, opp, avail, fireIdx, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger } from '../engine/game.js';
 
 // テキスト1つの価値
@@ -41,8 +41,8 @@ export function planCard(p, o, c, z, free = false) {
 // 手放しても惜しくない順の目安（小さいほど手放してよい）
 export function keepVal(p, c) {
   if (c.type === 'field') {
-    if (c.rainbow) return 4;
-    const [cnt] = avail(p);
+    const [cnt] = avail(p), ks = fieldColors(c);
+    if (ks.length > 1) return 2 + ks.length; // 複数色の場は手放したくない
     return cnt[c.color] >= 2 ? 0.5 : cnt[c.color] === 1 ? 1.5 : 3;
   }
   return 2 + (c.texts || []).length + (c.trigger ? 1 : 0);
@@ -70,7 +70,8 @@ function pickTargets(g, pd) {
   const [pi, z] = pd.src, P = g.ps[pi];
   if (pd.act === 'lock') {
     const [cnt] = avail(P);
-    const rank = f => f.lock ? 9 : f.card.rainbow ? -1 : cnt[f.card.color]; // 唯一の色の供給源を止めたい
+    // 複数色の場、または唯一の色の供給源を止めたい
+    const rank = f => f.lock ? 9 : Math.min(...fieldColors(f.card).map(k => cnt[k])) - fieldColors(f.card).length;
     return P.field.filter(f => !f.card.resist).sort((a, b) => rank(a) - rank(b)).slice(0, pd.need).map(f => f.card.uid);
   }
   if (pd.act === 'recycle') { // 自分の墓地から山札に戻すなら、良いカードを戻したい

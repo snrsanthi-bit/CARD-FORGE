@@ -10,7 +10,7 @@ export const COLORS = [1, 2, 3];
 // 場の色の条件はない。中のテキストは場に色がある分だけ発動する。自分で使うときはコスト+1
 
 // コストの数値。UIの「コストの数値」から書き換えられる（Object.assignで中身を更新する）
-export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, rainbow: 1, resist: 1, trigger: 1, decay: true };
+export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 1, decay: true };
 export const cfg = { ...DEF_CFG };
 export function setCfg(c) {
   const o = { ...DEF_CFG };
@@ -46,19 +46,22 @@ export function tUp(t) {
 }
 export const tCost = t => tUp(t);
 // idx：発動するテキストの番号。2つ目からはテキスト追加分もかかる
+// 場のカードの色：基本の1色＋足した色。場にある間、全部の色を同時に出す
+export const fieldColors = c => [...new Set([c.color, ...(c.adds || [])])].filter(k => COLORS.includes(k));
 // 誘発を付けたカードを自分で使うときは、誘発の分（+1）も払う。誘発で使うときは0
+// 場のカード：色を1色足すごとに+1（コストを払って1枚で済ませるか、タダで2枚置くかの選択）
 export const costOf = (c, idx) => c.type === 'field'
-  ? (c.rainbow ? cfg.rainbow : 0) + (c.resist ? cfg.resist : 0)
+  ? (fieldColors(c).length - 1) * cfg.addColor + (c.resist ? cfg.resist : 0)
   : idx.reduce((a, i) => a + tCost(c.texts[i]), 0) + Math.max(0, idx.length - 1) * cfg.addText + (c.trigger ? cfg.trigger : 0);
 export const cCost = c => costOf(c, (c.texts || []).map((_, i) => i));
 
 // ---- 命名規則 ----
 // 攻撃カード：テキストごとに「枚数＋選び＋長＋動詞の名詞形」を「・」でつなぐ
-// 場のカード：「（堅牢な）赤／紫／青／万色の場」
+// 場のカード：「（堅牢な）赤／紫／青の場」。色を足したら「赤青の場」のように並べる
 export const NW = { mill: '削り', gexile: '墓掃き', bexile: '底抜き', draw: '補給', recycle: '再生', force: '押し付け', lock: '封じ', hdisc: '払い落とし', hexile: '剥ぎ取り' };
 const NN = { 2: '二連', 3: '三連', 4: '四連' };
 export function autoName(c) {
-  if (c.type === 'field') return (c.resist ? '堅牢な' : '') + (c.rainbow ? '万色' : CJ[c.color]) + 'の場';
+  if (c.type === 'field') return (c.resist ? '堅牢な' : '') + fieldColors(c).map(k => CJ[k]).join('') + 'の場';
   return (c.trigger ? '誘発・' : '') + (c.texts || []).map(t => {
     const V = VERBS[t.v];
     return (V.count && NN[t.n] || '') + (V.sel && t.sel === 'any' ? '選び' : '') + (V.period && t.period === 'long' ? '長' : '') + NW[t.v];
@@ -68,8 +71,8 @@ export const sync = c => { if (c && c.auto) c.name = autoName(c); return c; };
 
 // ---- カードを作る ----
 export const T = (v, n = 1, o = {}) => ({ v, n, sel: o.sel || 'new', period: o.period || 'short' });
-export const F = (color, o = {}) => sync({ type: 'field', name: o.name || '', auto: !o.name, color, rainbow: !!o.rainbow, resist: !!o.resist, texts: [] });
-export const A = (name, ...texts) => sync({ type: 'atk', name: name || '', auto: !name, color: 1, rainbow: false, resist: false, trigger: false, texts });
+export const F = (color, o = {}) => sync({ type: 'field', name: o.name || '', auto: !o.name, color, adds: (o.adds || []).filter(k => k !== color), resist: !!o.resist, texts: [] });
+export const A = (name, ...texts) => sync({ type: 'atk', name: name || '', auto: !name, color: 1, adds: [], resist: false, trigger: false, texts });
 // 誘発付きのカード
 export const AT = (name, ...texts) => { const c = A(name, ...texts); c.trigger = true; return sync(c); };
 
@@ -80,7 +83,10 @@ export function normalizeCard(c) {
   c.texts = (c.texts || []).filter(t => t && VERBS[t.v]).map(t => T(t.v, Math.min(4, Math.max(1, +t.n || 1)), t));
   if (c.type === 'atk' && !c.texts.length) c.texts = [T('mill')];
   c.color = COLORS.includes(+c.color) ? +c.color : 1;
-  c.rainbow = !!c.rainbow; c.resist = !!c.resist;
+  // 旧形式の「何色としても使える」は、残りの色を全部足したものとして読み込む
+  c.adds = c.rainbow ? COLORS.filter(k => k !== c.color) : (Array.isArray(c.adds) ? c.adds.map(Number).filter(k => COLORS.includes(k) && k !== c.color) : []);
+  delete c.rainbow;
+  c.resist = !!c.resist;
   c.trigger = c.type === 'atk' && !!c.trigger;
   c.auto = !!c.auto;
   c.name = String(c.name || '').slice(0, 30);
