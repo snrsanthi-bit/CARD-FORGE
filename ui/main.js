@@ -5,6 +5,7 @@ import { hooks, createGame, me, opp, avail, ok, nowCost, canPay, endTurn, tryPla
 import { botStep } from '../bot/bot.js';
 import { simulate } from '../sim/simulate.js';
 import { encodeDeck, decodeDeck } from '../engine/deckcode.js';
+import { STEPS, PART_NAMES, TUT_P1, TUT_P2, tutorialBot } from './tutorial.js';
 
 const KEY = 'cardedit-mock-v1';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -70,7 +71,7 @@ function newGame() {
 // botの番なら少し待ってから1手進める
 function schedule() {
   if (!G || G.winner != null || botTimer || !isBot(actor(G))) return;
-  botTimer = setTimeout(() => { botTimer = null; if (G && G.winner == null && isBot(actor(G))) { botStep(G); render(); } }, setup.speed);
+  botTimer = setTimeout(() => { botTimer = null; if (G && G.winner == null && isBot(actor(G))) { if (S.tut && G.tutorial && !G.pending) tutorialBot(G); else botStep(G); render(); } }, S.tut && G.tutorial ? 1100 : setup.speed);
 }
 function runSim(n) {
   const decks = setup.p.map(st => { const dk = deckById(st.deck); return { name: dk.name, cards: dk.cards }; });
@@ -98,8 +99,65 @@ function modalH(title,content,foot,cancel){
 }
 
 /* ================= ヘッダー ================= */
+/* ================= チュートリアル ================= */
+const TUT_KEY = 'cardforge-tutorial-done';
+const tutStep = () => S.tut ? STEPS[S.tut.i] : null;
+const tutCtx = () => ({ G, S, lib, edDeck, cardEl });
+// 下の盤面（あなた）で、その名前のカードの要素を探す
+function cardEl(name, zone) {
+  const side = document.querySelectorAll('.side')[1]; if (!side) return null;
+  const zones = side.querySelectorAll('.zone');
+  const box = zone === 'grave' ? zones[1] : zones[2];
+  return [...(box ? box.querySelectorAll('.card') : [])].find(e => e.querySelector('.cardtitle span')?.textContent === name) || null;
+}
+function startTutorial() {
+  if (botTimer) { clearTimeout(botTimer); botTimer = null; }
+  G = createGame([{ deckName: 'あなた（練習）', cards: TUT_P1, ctl: 'human' }, { deckName: '練習相手', cards: TUT_P2, ctl: 'bot' }], { first: 0 });
+  G.tutorial = true; hist = [];
+  S.tut = { i: 0 }; S.view = 'play'; S.modal = null; S.hide = true; S.log = true;
+  enterStep();
+}
+function enterStep() { const st = tutStep(); if (!st) return; S.view = st.view; if (st.enter) st.enter(tutCtx()); }
+function endTutorial(done) {
+  S.tut = null; S.modal = null;
+  try { localStorage.setItem(TUT_KEY, '1'); } catch (e) {}
+  if (G && G.tutorial) newGame();
+  S.view = 'edit';
+  if (done) flash('チュートリアル完了！');
+}
+function nextStep() { if (!S.tut) return; S.tut.i++; if (S.tut.i >= STEPS.length) return endTutorial(true); enterStep(); }
+// 手順が許す操作か
+function tutAllows(a, d) {
+  const st = tutStep(); if (!st || !G || !G.tutorial) return true;
+  const al = st.allow || {};
+  if (a === 'play') { const c = G.ps[0][d.z]?.find(x => x.uid === d.u); return !!(c && (al.play || []).some(([z, n]) => z === d.z && n === c.name)); }
+  if (a === 'end') return !!al.end;
+  if (a === 'trigN') return false;
+  if (a === 'trigY') return !!al.trigger;
+  if (['undo', 'new', 'sim'].includes(a)) return false;
+  return true;
+}
+const tutCardOk = (c, z) => tutAllows('play', { z, u: c.uid });
+function coachH() {
+  const st = tutStep(); if (!st) return '';
+  const waiting = st.wait && G && G.tutorial && G.cur === 1 && !(G.pending && G.pending.who === 0);
+  const nth = STEPS.filter(x => x.part === st.part), k = nth.indexOf(st) + 1;
+  return `<div class="coach" role="dialog" aria-label="チュートリアル"><div class="coachhead"><span>チュートリアル　第${st.part}部 ${PART_NAMES[st.part]}　${k} / ${nth.length}</span><button type="button" data-a="tutSkip">スキップ</button></div>
+  <h3>${st.title}</h3><p>${waiting ? st.wait : st.text}</p>${st.done ? '' : `<div class="flex" style="justify-content:flex-end"><button type="button" class="primary" data-a="tutNext">${S.tut.i === STEPS.length - 1 ? 'おしまい' : st.part === 1 && STEPS[S.tut.i + 1]?.part === 2 ? 'デッキ編集へ' : '次へ'}</button></div>`}</div>`;
+}
+// 描画のたびに：光らせる、満たしていたら次へ
+function tutAfterRender() {
+  const st = tutStep(); if (!st) return;
+  if (st.done && st.done(tutCtx())) { nextStep(); return render(); }
+  const el = st.target && st.target(tutCtx());
+  if (el) el.classList.add('tut-hl');
+  // 説明は、光らせている場所と反対側に出す（重ならないように）
+  const coach = document.querySelector('.coach');
+  if (coach) { const r = el && el.getBoundingClientRect(); coach.classList.toggle('left', !!(r && r.left + r.width / 2 > innerWidth / 2)); }
+}
+
 function headerH(){
- return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav><button type="button" data-a="tab" data-v="edit" class="${S.view==='edit'?'current':''}">▤ デッキ編集</button><button type="button" data-a="tab" data-v="play" class="${S.view==='play'?'current':''}">⚔ 対戦</button><button type="button" data-a="theme" aria-label="明るさを切り替え" title="明るさを切り替え">◐</button></nav></header>`;
+ return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav><button type="button" data-a="tab" data-v="edit" class="${S.view==='edit'?'current':''}">▤ デッキ編集</button><button type="button" data-a="tab" data-v="play" class="${S.view==='play'?'current':''}">⚔ 対戦</button><button type="button" data-a="tutStart">？ 遊び方</button><button type="button" data-a="theme" aria-label="明るさを切り替え" title="明るさを切り替え">◐</button></nav></header>`;
 }
 
 /* ================= 対戦画面 ================= */
@@ -110,12 +168,13 @@ function sideH(i){
  const P=G.ps[i],act=i===G.cur&&G.winner==null,human=P.ctl!=='bot',busy=!!(G.pending||G.res),[c,r]=avail(P);
  const hide=P.ctl==='bot'?!S.showBot:(S.hide&&i!==G.cur&&G.ps[G.cur].ctl!=='bot');
  const can=act&&human&&!busy;
+ const okc=(x,z)=>!S.tut||!G.tutorial||tutCardOk(x,z);
  const stats=`<div class="stats"><div class="identity"><span class="avatar" aria-hidden="true">P${i+1}</span><div><b>PLAYER ${i+1}${P.ctl==='bot'?' <span class="botbadge">BOT</span>':''}</b><div class="subtitle">${act?(P.ctl==='bot'?'◆ 思考中…':'◆ 行動中'):G.winner===i?'◆ 勝利':'待機中'}</div><div class="subtitle deckname" title="${esc(P.deckName)}">${esc(P.deckName)}</div></div></div>
  <div class="life"><div class="deckglyph" aria-hidden="true">♠</div><div><div class="subtitle">山札 / LIFE</div><strong>${P.deck.length}</strong></div></div>
  <div class="subtitle">使用可能な色</div><div class="resources">${COLORS.map(k=>`<span class="resource" title="${COL[k]}">${orbs([k])}<b>${c[k]}</b></span>`).join('')}${r?`<span class="resource" title="万色">${orbs(['R'])}<b>${r}</b></span>`:''}</div></div>`;
  const field=P.field.map(f=>cardH(f.card,{cls:f.lock?'locked':'',tag:f.lock?`<span class="tag">停止・${f.lock.exp>G.turn?'次ターンまで':'今ターン'}</span>`:''})).join('');
- const grave=P.grave.map((x,j)=>{const ok=can&&canPay(P,x,'grave');return cardH(x,{p:P,a:ok?'play':'',data:`data-z="grave" data-u="${x.uid}"`,cls:ok?'playable':'',tag:j===0&&cfg.decay?'<span class="tag">次に除外</span>':''})}).join('');
- const hand=P.hand.map(x=>{if(hide)return cardH(x,{back:true});const ok=can&&canPay(P,x,'hand');return cardH(x,{p:P,a:ok?'play':'',data:`data-z="hand" data-u="${x.uid}"`,cls:ok?'playable':(can?'unpay':'')})}).join('');
+ const grave=P.grave.map((x,j)=>{const ok=can&&canPay(P,x,'grave')&&okc(x,'grave');return cardH(x,{p:P,a:ok?'play':'',data:`data-z="grave" data-u="${x.uid}"`,cls:ok?'playable':'',tag:j===0&&cfg.decay?'<span class="tag">次に除外</span>':''})}).join('');
+ const hand=P.hand.map(x=>{if(hide)return cardH(x,{back:true});const ok=can&&canPay(P,x,'hand')&&okc(x,'hand');return cardH(x,{p:P,a:ok?'play':'',data:`data-z="hand" data-u="${x.uid}"`,cls:ok?'playable':(can?'unpay':'')})}).join('');
  const exBtn=`<span>古い順　<button type="button" data-a="exile" data-i="${i}" style="font-size:10px;padding:0 4px">除外 ${P.exile.length}</button></span>`;
  return`<section class="side ${i===1?'top ':''}${act?'active':''}" aria-label="PLAYER ${i+1}の盤面">${stats}<div class="zones"><div class="public">${zoneH('場 / FIELD',P.field.length,field)}${zoneH('墓地 / GRAVEYARD',P.grave.length,grave,'',exBtn)}</div>${zoneH('手札 / HAND',P.hand.length,hand,'hand')}</div></section>`;
 }
@@ -136,6 +195,7 @@ function playModalH(){
  if(S.modal&&S.modal.startsWith('exile:')){const k=+S.modal.slice(6),P=G.ps[k];return modalH(`PLAYER ${k+1} 除外カード`,`<div class="cards">${P.exile.map(c=>cardH(c)).join('')||'<span class="empty">—</span>'}</div>`,'<button type="button" class="primary" data-a="closeM">閉じる</button>')}
  const pd=G.pending;
  if(!pd){
+  if(G.tutorial)return'';
   if(G.winner!=null&&S.modal!=='seen'&&!S.modal)return modalH(`PLAYER ${G.winner+1} WINS`,`<div style="text-align:center;font:90px Georgia;color:var(--gold)" aria-hidden="true">◇</div><p>${esc(G.ps[G.winner].deckName)}の勝ち。PLAYER ${2-G.winner} の山札が0枚になりました（ターン${G.turn}）。</p>`,`${resultShare()}<button type="button" data-a="undo">元に戻す</button><button type="button" data-a="closeM" data-v="seen">盤面を見る</button><button type="button" data-a="openM" data-v="setup">対戦設定</button><button type="button" class="primary" data-a="new">もう一度対戦</button>`);
   return'';
  }
@@ -172,6 +232,7 @@ function commonModalH(){
   return modalH('対戦設定',`${seat(0)}${seat(1)}<div class="block"><div class="blockhead"><b>BOTの速さ</b></div><div class="chips">${[[1200,'ゆっくり'],[700,'普通'],[250,'速い']].map(([v,l])=>`<button type="button" class="chip${setup.speed===v?' current':''}" data-a="suSpeed" data-v="${v}">${l}</button>`).join('')}</div>
    <p class="subtitle">シミュレーション：両方をBOTにして、上のデッキ同士で高速に対戦し、勝率を出します。</p><div class="flex"><select id="su-n" data-f="simN" class="nameinput" style="width:auto">${[50,100,300].map(n=>`<option value="${n}"${S.simN===n?' selected':''}>${n}戦</option>`).join('')}</select><button type="button" data-a="sim"${setupProblem()?' disabled':''}>シミュレーション</button></div></div>`,`${setupProblem()?`<span style="color:var(--red);font-size:12px">${esc(setupProblem())}</span>`:''}<button type="button" class="primary" data-a="new"${setupProblem()?' disabled':''}>この設定で対戦開始</button>`,'closeM');
  }
+ if(S.modal==='tutOffer')return modalH('はじめての方へ','<p>遊びながら覚えるチュートリアル（5分ほど）があります。対戦の基本、デッキの作り方、共有のしかたを順番に案内します。</p><p class="subtitle">あとからでも、ヘッダーの「遊び方」で始められます。</p>','<button type="button" data-a="tutLater">あとで</button><button type="button" class="primary" data-a="tutStart">チュートリアルを始める</button>');
  if(S.modal==='incoming'&&S.incoming){
   const dk=deckById(S.incoming),nF=dk.cards.filter(c=>c.type==='field').length;
   const mine=setup.p[0].deck&&!isShared(setup.p[0].deck)?setup.p[0].deck:lib.mine[0].id;
@@ -242,14 +303,20 @@ function editModalH(){
 function render(){
  document.body.classList.toggle('light',!!S.light);
  const body=(S.view==='edit'?editH()+editModalH():playH()+playModalH())+commonModalH();
- document.getElementById('root').innerHTML=headerH()+'<main>'+body+'</main>'+(S.msg?`<div class="toast" role="status">${esc(S.msg)}</div>`:'');
+ document.getElementById('root').innerHTML=headerH()+'<main>'+body+'</main>'+coachH()+(S.msg?`<div class="toast" role="status">${esc(S.msg)}</div>`:'');
  schedule();
+ tutAfterRender();
 }
 
 /* ================= 操作 ================= */
 const MUT=['up','down','dup','del','addF','addA','allAuto','kind','verb','cnt','swatch','addColor','addT','delT','autoName'];
 const NEEDS_GAME=['play','end','undo','pick','tog','ok','cancel','trigY','trigN','exile','logT'];
 function act(a,d){
+ if(a==='tutStart'){startTutorial();return render()}
+ if(a==='tutSkip'){endTutorial(false);return render()}
+ if(a==='tutNext'){nextStep();return render()}
+ if(a==='tutLater'){S.modal=null;try{localStorage.setItem(TUT_KEY,'1')}catch(e){}return render()}
+ if(S.tut&&!tutAllows(a,d))return;
  if(!G&&NEEDS_GAME.includes(a))return;
  const dk=edDeck(),D=dk.cards,i=+d.i;
  if(MUT.includes(a)&&isTpl(dk.id))return;
@@ -365,6 +432,8 @@ function boot() {
     catch (e) { S.msg = 'デッキコードを読み込めませんでした'; setTimeout(() => { S.msg = ''; render(); }, 2500); }
     history.replaceState(null, '', baseUrl());
   }
+  let seen = false; try { seen = !!localStorage.getItem(TUT_KEY); } catch (e) {}
+  if (!seen && !S.modal) S.modal = 'tutOffer';
   render();
 }
 boot();
