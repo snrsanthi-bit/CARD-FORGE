@@ -1,7 +1,7 @@
 // engine のテスト： node --test test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cfg, setCfg, DEF_CFG, costOf, cCost, autoName, T, F, A, AT, normalizeCard } from '../engine/rules.js';
+import { cfg, setCfg, DEF_CFG, costOf, cCost, autoName, T, F, A, AT, normalizeCard, deckProblem } from '../engine/rules.js';
 import { TEMPLATES } from '../engine/templates.js';
 import { createGame, me, opp, endTurn, tryPlay, chooseTexts, confirmPick, fireIdx, useTrigger } from '../engine/game.js';
 import { simulate } from '../sim/simulate.js';
@@ -16,7 +16,12 @@ const game = (c1, c2, opts = {}) => createGame([
 const uidOf = (p, z, name) => p[z].find(c => c.name === name).uid;
 
 test('テンプレートはすべて20枚', () => {
-  for (const t of TEMPLATES) assert.equal(t.cards.length, 20, t.name);
+  for (const t of TEMPLATES) assert.equal(deckProblem(t.cards), null, t.name);
+});
+
+test('20枚ちょうどでないデッキは対戦に使えない', () => {
+  assert.match(deckProblem(TEMPLATES[0].cards.slice(0, 19)), /19枚/);
+  assert.match(deckProblem([...TEMPLATES[0].cards, F(1)]), /21枚/);
 });
 
 test('コスト：無編集0、枚数+1、テキスト追加+1', () => {

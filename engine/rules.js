@@ -69,6 +69,11 @@ export function autoName(c) {
 }
 export const sync = c => { if (c && c.auto) c.name = autoName(c); return c; };
 
+// ---- デッキ ----
+export const DECK_SIZE = 20;
+// 対戦に使えないデッキなら理由を返す（使えるなら null）
+export const deckProblem = cards => cards.length !== DECK_SIZE ? `${cards.length}枚です（${DECK_SIZE}枚ちょうどにしてください）` : null;
+
 // ---- カードを作る ----
 export const T = (v, n = 1, o = {}) => ({ v, n, sel: o.sel || 'new', period: o.period || 'short' });
 export const F = (color, o = {}) => sync({ type: 'field', name: o.name || '', auto: !o.name, color, adds: (o.adds || []).filter(k => k !== color), resist: !!o.resist, texts: [] });
