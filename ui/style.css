@@ -88,3 +88,13 @@ select.nameinput{width:100%}
 .xbtn:hover{border-color:var(--gold)}
 .xbtn:before{content:'𝕏';font-size:15px}
 .modalfoot .flex{flex-wrap:wrap;justify-content:flex-end}
+.coach{position:fixed;right:16px;bottom:16px;z-index:40;width:min(380px,calc(100vw - 32px));background:var(--p);border:1px solid var(--gold);border-radius:8px;box-shadow:0 12px 40px #000a;padding:12px 14px}
+.coach h3{margin:4px 0 6px;color:var(--gold);font:700 17px var(--serif,Georgia)}
+.coach p{margin:0 0 10px;font-size:13px;line-height:1.6}
+.coach b{color:var(--gold)}
+.coachhead{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--dim)}
+.coachhead button{padding:3px 8px;font-size:11px}
+.tut-hl{outline:3px solid var(--gold)!important;outline-offset:3px;box-shadow:0 0 0 6px #e1be7c33,0 0 24px #e1be7caa!important;animation:tutpulse 1.4s ease-in-out infinite;position:relative;z-index:5}
+@keyframes tutpulse{50%{outline-color:#fff3d0}}
+@media (prefers-reduced-motion:reduce){.tut-hl{animation:none}}
+.coach.left{right:auto;left:16px}
