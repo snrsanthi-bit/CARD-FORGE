@@ -87,7 +87,7 @@ export function normalizeCard(c) {
   c.adds = c.rainbow ? COLORS.filter(k => k !== c.color) : (Array.isArray(c.adds) ? c.adds.map(Number).filter(k => COLORS.includes(k) && k !== c.color) : []);
   delete c.rainbow;
   c.resist = !!c.resist;
-  c.trigger = c.type === 'atk' && !!c.trigger;
+  if (c.type === 'atk') c.trigger = !!c.trigger; else delete c.trigger;
   c.auto = !!c.auto;
   c.name = String(c.name || '').slice(0, 30);
   if (!c.name) c.auto = true;
