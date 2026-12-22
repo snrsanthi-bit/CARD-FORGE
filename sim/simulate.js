@@ -2,7 +2,7 @@
 import { createGame } from '../engine/game.js';
 import { botStep } from '../bot/bot.js';
 
-/** 1試合をbot同士で最後まで回す。150ターンを超えたら打ち切り（引き分け扱い） */
+/** 1試合をbot同士で最後まで回す。150ターンを超えたら打ち切り（引き分け扱い。ドロー必須なので通常は起きない） */
 export function playOut(decks, opts = {}) {
   const g = createGame(decks.map(d => ({ deckName: d.name, cards: d.cards, ctl: 'bot' })), opts);
   let guard = 0;
