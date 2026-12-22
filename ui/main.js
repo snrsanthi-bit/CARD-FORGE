@@ -1,12 +1,12 @@
 // 画面・操作・保存。ルールは engine/、botは bot/ にある。
-import { COL, CJ, HEX, TRIGGER_HEX, COLORS, fieldColors, VERBS, DEF_CFG, cfg, setCfg, tReq, tUp, tCost, cCost, autoName, sync, T, F, A, normalizeCard } from '../engine/rules.js';
+import { COL, CJ, HEX, TRIGGER_HEX, COLORS, fieldColors, VERBS, cfg, tReq, tUp, tCost, cCost, autoName, sync, T, F, A, normalizeCard } from '../engine/rules.js';
 import { TEMPLATES } from '../engine/templates.js';
 import { hooks, createGame, me, opp, avail, ok, nowCost, canPay, endTurn, tryPlay, chooseTexts, confirmPick, cancelPending, pendingItems, actor, useTrigger } from '../engine/game.js';
 import { botStep } from '../bot/bot.js';
 import { simulate } from '../sim/simulate.js';
 import { encodeDeck, decodeDeck } from '../engine/deckcode.js';
 
-const KEY = 'cardedit-mock-v1', KEY2 = 'v3';
+const KEY = 'cardedit-mock-v1';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
 let uc = 1;
@@ -19,7 +19,7 @@ let lib = { mine: [
   { id: 'm-2', name: 'マイデッキ2', cards: clone(TEMPLATES[1].cards) },
 ] };
 let setup = { p: [{ deck: 'm-1', ctl: 'human' }, { deck: 't-control', ctl: 'bot' }], speed: 700 };
-let S = { view: 'play', edit: 'm-1', sel: 0, hide: true, log: true, modal: null, msg: '', drag: null, light: false, simRes: null, simN: 100, showBot: false };
+let S = { view: 'edit', edit: 'm-1', sel: 0, hide: true, log: true, modal: null, msg: '', drag: null, light: false, simRes: null, simN: 100, showBot: false };
 
 const shared = () => lib.shared || (lib.shared = []);
 const deckById = id => TEMPLATES.find(t => t.id === id) || lib.mine.find(m => m.id === id) || shared().find(m => m.id === id) || lib.mine[0] || TEMPLATES[0];
@@ -44,7 +44,7 @@ function addShared(d) {
 const edDeck = () => deckById(S.edit);
 const edc = () => edDeck().cards[S.sel];
 const isBot = i => G.ps[i].ctl === 'bot';
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ lib, setup, cfg: Object.assign({ v: KEY2 }, cfg) })); } catch (e) {} };
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ lib, setup })); } catch (e) {} };
 function flash(t) { S.msg = t; render(); setTimeout(() => { S.msg = ''; render(); }, 2200); }
 
 // ---- engine とのつなぎ ----
@@ -88,7 +88,7 @@ function modalH(title,content,foot,cancel){
 
 /* ================= ヘッダー ================= */
 function headerH(){
- return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav><button type="button" data-a="tab" data-v="play" class="${S.view==='play'?'current':''}">⚔ 対戦</button><button type="button" data-a="tab" data-v="edit" class="${S.view==='edit'?'current':''}">▤ デッキ編集</button><button type="button" data-a="theme" aria-label="明るさを切り替え" title="明るさを切り替え">◐</button></nav></header>`;
+ return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav><button type="button" data-a="tab" data-v="edit" class="${S.view==='edit'?'current':''}">▤ デッキ編集</button><button type="button" data-a="tab" data-v="play" class="${S.view==='play'?'current':''}">⚔ 対戦</button><button type="button" data-a="theme" aria-label="明るさを切り替え" title="明るさを切り替え">◐</button></nav></header>`;
 }
 
 /* ================= 対戦画面 ================= */
@@ -216,17 +216,13 @@ function editH(){
   ${body}<div class="flex" style="margin-top:16px"><button type="button" data-a="dup" data-i="${S.sel}">複製</button><button type="button" data-a="del" data-i="${S.sel}">削除</button></div></section>`;
  }
  if(c){const k=cCost(c);prev+=`${cardH(c)}<div class="total">合計コスト<br><strong>${k}</strong><p>手札 ${k} 枚を墓地へ${c.type==='atk'&&c.texts.length>1?'（全テキスト発動時）':''}</p></div>`}
- prev+=`<button type="button" class="primary" data-a="useDeck">このデッキで対戦設定へ</button><p></p>${ro?'':'<button type="button" data-a="allAuto">全カードを自動の名前に</button><p></p>'}<button type="button" data-a="openM" data-v="share">デッキコード・Xに投稿</button><p></p><button type="button" data-a="openM" data-v="cfg">コストの数値</button><p></p><button type="button" data-a="openM" data-v="json">JSON 入出力</button></section>`;
+ prev+=`<button type="button" class="primary" data-a="useDeck">このデッキで対戦設定へ</button><p></p>${ro?'':'<button type="button" data-a="allAuto">全カードを自動の名前に</button><p></p>'}<button type="button" data-a="openM" data-v="share">デッキコード・Xに投稿</button><p></p><button type="button" data-a="openM" data-v="json">JSON 入出力</button></section>`;
  return`<div class="builder">${track}${edit}${prev}</div>`;
 }
 function editModalH(){
  if(S.modal==='delDeck')return modalH(`「${edDeck().name}」を削除しますか？`,'<p>このデッキは元に戻せません。</p>','<button type="button" class="primary" data-a="delDeckOk">削除する</button>','closeM');
  if(S.modal==='json')return modalH('JSON 入出力',`<p>マイデッキの書き出し <button type="button" data-a="copy" style="padding:3px 10px">コピー</button></p><textarea id="exp" class="nameinput" readonly rows="4" aria-label="書き出し">${esc(JSON.stringify(lib.mine))}</textarea><p>読み込み（JSON、またはデッキコード・共有URLを貼り付け）。読み込んだデッキはマイデッキに追加されます。</p><textarea id="imp" class="nameinput" rows="4" aria-label="読み込み"></textarea>`,'<button type="button" class="primary" data-a="import">読み込む</button>','closeM');
- if(S.modal==='cfg'){
-  const num=(k,l)=>`<label class="modalrow"><span>${l}</span><input type="number" id="c-${k}" data-f="cfg" data-k="${k}" value="${cfg[k]}" class="nameinput" style="width:80px;text-align:right"></label>`;
-  return modalH('コストの数値（仮）',`<p class="subtitle">変えると、すべてのカードのコストに反映されます。</p>${num('addText','テキストを1つ追加')}${num('step','枚数を1増やす')}${num('anySel','任意に選ぶ')}${num('lockLong','期間を次のターンまで延ばす')}${num('addColor','場のカードに色を1色足す')}${num('resist','ロックが効かない（場）')}${num('trigger','誘発を付ける（自分で使うとき）')}<label class="modalrow"><input type="checkbox" id="c-decay" data-f="decay"${cfg.decay?' checked':''}><span>ターン開始時に墓地の一番古いカードを除外する</span></label>`,'<button type="button" data-a="resetCfg">初期値に戻す</button><button type="button" class="primary" data-a="closeM">閉じる</button>');
- }
- return'';
+  return'';
 }
 
 /* ================= 描画 ================= */
@@ -275,7 +271,6 @@ function act(a,d){
  case'theme':S.light=!S.light;break;
  case'openM':S.modal=d.v;break;
  case'closeM':S.modal=d.v||null;break;
- case'resetCfg':setCfg(DEF_CFG);break;
  case'copy':try{navigator.clipboard.writeText(JSON.stringify(lib.mine)).then(()=>flash('コピーしました'),()=>flash('コピーできませんでした。欄から手動でコピーしてください'))}catch(e){flash('コピーできませんでした')}return;
  case'import':try{
    const raw=document.getElementById('imp').value.trim();
@@ -305,8 +300,6 @@ function setField(el){
  const f=el.dataset.f;
  if(f==='hide'){S.hide=el.checked;return render()}
  if(f==='showBot'){S.showBot=el.checked;return render()}
- if(f==='cfg'){const v=+el.value;setCfg({...cfg,[el.dataset.k]:isFinite(v)?v:0});persist();return render()}
- if(f==='decay'){setCfg({...cfg,decay:el.checked});persist();return render()}
  if(f==='editDeck'){S.edit=el.value;S.sel=0;return render()}
  if(f==='suDeck'){setup.p[+el.dataset.i].deck=el.value;persist();return render()}
  if(f==='inMy'){S.inMy=el.value;return render()}
@@ -344,7 +337,6 @@ function boot() {
     if (s) {
       if (s.lib && Array.isArray(s.lib.mine) && s.lib.mine.length) lib = s.lib;
       else if (s.decks && Array.isArray(s.decks.p1) && Array.isArray(s.decks.p2)) lib = { mine: [{ id: 'm-1', name: 'マイデッキ1', cards: s.decks.p1 }, { id: 'm-2', name: 'マイデッキ2', cards: s.decks.p2 }] };
-      setCfg(s.cfg);
       if (s.setup && Array.isArray(s.setup.p)) setup = s.setup;
     }
   } catch (e) {}
