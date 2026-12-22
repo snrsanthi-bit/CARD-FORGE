@@ -48,6 +48,24 @@ export function keepVal(p, c) {
   return 2 + (c.texts || []).length + (c.trigger ? 1 : 0);
 }
 
+// このターン（または次の自分のターン）に場のカードを置いた後の自分。誘発を待つかどうかの比較に使う
+function afterFields(P) {
+  const fs = [...P.hand, ...P.grave].filter(c => c.type === 'field' && cCost(c) === 0);
+  if (!fs.length) return null;
+  return { ...P, field: [...P.field, ...fs.map(card => ({ card, lock: null }))], hand: P.hand.filter(c => !fs.includes(c)), grave: P.grave.filter(c => !fs.includes(c)) };
+}
+// 誘発するか：今すぐコスト0で撃つ価値と、場を置いてから誘発分+1を払って撃つ価値を比べる
+export function decideTrigger(g, pd) {
+  const P = g.ps[pd.who], O = g.ps[1 - pd.who], c = P.hand.find(x => x.uid === pd.uid);
+  if (!c) return null;
+  const now = planCard(P, O, c, 'hand', true);
+  const F = afterFields(P), later = F && planCard(F, O, c, 'hand', false);
+  // 相手のターン中に引いたなら、使えるのは次の自分のターン。手札破壊などのリスクで少し割り引く
+  const laterScore = later ? later.score * (pd.who === g.cur ? 1 : 0.85) : -Infinity;
+  if (now && now.score > 0 && now.score >= laterScore) return now;
+  return null; // 待つ（手札に残す）
+}
+
 function pickTargets(g, pd) {
   const [pi, z] = pd.src, P = g.ps[pi];
   if (pd.act === 'lock') {
@@ -67,9 +85,9 @@ export function botStep(g) {
   if (g.winner != null) return;
   const pd = g.pending;
   if (pd) {
-    if (pd.kind === 'trigger') { // 誘発はコスト0なので、得になるなら使う
-      const P = g.ps[pd.who], c = P.hand.find(x => x.uid === pd.uid), pl = c && planCard(P, g.ps[1 - pd.who], c, 'hand', true);
-      if (pl && pl.score > 0) { g.botPlan = { uid: pd.uid, S: pl.S }; return useTrigger(g, true); }
+    if (pd.kind === 'trigger') {
+      const pl = decideTrigger(g, pd);
+      if (pl) { g.botPlan = { uid: pd.uid, S: pl.S }; return useTrigger(g, true); }
       return useTrigger(g, false);
     }
     if (pd.kind === 'texts') { const key = pd.trigger ? pd.card.uid : pd.uid; return chooseTexts(g, g.botPlan && g.botPlan.uid === key ? g.botPlan.S : pd.fi); }
