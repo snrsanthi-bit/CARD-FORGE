@@ -48,7 +48,7 @@ export function keepVal(p, c) {
   return 2 + (c.texts || []).length + (c.trigger ? 1 : 0);
 }
 
-// このターン（または次の自分のターン）に場のカードを置いた後の自分。誘発を待つかどうかの比較に使う
+// 次の自分のターンに場のカードを置いた後の自分。誘発を待つかどうかの比較に使う
 function afterFields(P) {
   const fs = [...P.hand, ...P.grave].filter(c => c.type === 'field' && cCost(c) === 0);
   if (!fs.length) return null;
@@ -60,8 +60,8 @@ export function decideTrigger(g, pd) {
   if (!c) return null;
   const now = planCard(P, O, c, 'hand', true);
   const F = afterFields(P), later = F && planCard(F, O, c, 'hand', false);
-  // 相手のターン中に引いたなら、使えるのは次の自分のターン。手札破壊などのリスクで少し割り引く
-  const laterScore = later ? later.score * (pd.who === g.cur ? 1 : 0.85) : -Infinity;
+  // 誘発は相手のターン中なので、待てば使えるのは次の自分のターン。手札破壊などのリスクで少し割り引く
+  const laterScore = later ? later.score * 0.85 : -Infinity;
   if (now && now.score > 0 && now.score >= laterScore) return now;
   return null; // 待つ（手札に残す）
 }

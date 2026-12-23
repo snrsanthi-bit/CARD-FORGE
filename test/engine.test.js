@@ -222,44 +222,69 @@ test('誘発付きのカードは、自分で使うと誘発の分+1のコスト
   assert.equal(autoName(AT('', T('mill', 2))), '誘発・二連削り');
 });
 
-test('ターン開始のドローで誘発：コスト0で使える', () => {
-  // 山札：初期手札2枚 → 1ターン目のドロー → 3ターン目のドローで誘発付きの「削る2」
-  const g = game([F(1), F(1), F(1), AT('誘発削り', T('mill', 2))], []);
+// P1は赤と青が場にあり、手札に「誘い」（青：n枚引かせる）。P2の山札の一番上に top を置く
+function forceScene(top, n = 1, p2field = []) {
+  const g = game([F(1), F(3), A('誘い', T('force', n))], []);
+  const p1 = g.ps[0], p2 = g.ps[1];
+  const take = name => p1.hand.splice(p1.hand.findIndex(c => c.name === name), 1)[0];
+  p1.field.push({ card: take('赤の場'), lock: null }, { card: take('青の場'), lock: null });
+  p1.hand.push(...p1.deck.splice(0, 4)); // コストを払う手札
+  p2.deck.unshift(...top);
+  p2.field.push(...p2field.map(card => ({ card, lock: null })));
+  return { g, p1, p2 };
+}
+
+test('自分のターンのドローでは誘発しない（ターン開始・自分の「引く」）', () => {
+  const g = game([F(3), A('補給', T('draw')), F(1), AT('誘発削り', T('mill', 2)), AT('誘発削り', T('mill', 2))], []);
   const p1 = me(g);
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '赤の場'));
-  endTurn(g); endTurn(g);
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '青の場'));
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '補給')); // 自分の「引く」で誘発カードを引く
+  assert.equal(g.pending, null);
+  endTurn(g); endTurn(g); // 3ターン目のドローでも誘発カードを引く
+  assert.equal(g.pending, null);
+  assert.equal(p1.hand.filter(c => c.name === '誘発削り').length, 2);
+});
+
+test('相手のターン中に引かされたら誘発できる（コスト0）', () => {
+  const { g, p1, p2 } = forceScene([AT('誘発削り', T('mill', 2))], 1, [F(1)]);
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
   assert.equal(g.pending.kind, 'trigger');
-  assert.equal(g.pending.who, 0);
-  const handBefore = p1.hand.length;
+  assert.equal(g.pending.who, 1);
+  const before = p1.deck.length;
   useTrigger(g, true);
-  assert.equal(opp(g).deck.length, 15); // P2：初期2・ドロー1で17、削り2で15
-  assert.equal(p1.hand.length, handBefore - 1); // 手札からは誘発したカードだけが減る（コスト0）
-  assert.equal(p1.exile[0].name, '誘発削り');
+  assert.equal(p1.deck.length, before - 2);
+  assert.equal(p2.hand.some(c => c.name === '誘発削り'), false); // 手札から出て除外へ（コスト0）
+  assert.equal(p2.exile.at(-1).name, '誘発削り');
 });
 
 test('誘発は任意：使わなければ手札に残り、自分で使うときは誘発分のコストがかかる', () => {
-  const g = game([F(1), F(1), F(1), AT('誘発削り', T('mill'))], []);
-  const p1 = me(g);
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '赤の場'));
-  endTurn(g); endTurn(g);
-  assert.equal(g.pending.kind, 'trigger');
+  const { g, p1, p2 } = forceScene([AT('誘発削り', T('mill'))], 1, [F(1)]);
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
   useTrigger(g, false);
-  assert.ok(p1.hand.some(c => c.name === '誘発削り'));
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘発削り'));
+  assert.ok(p2.hand.some(c => c.name === '誘発削り'));
+  endTurn(g);
+  tryPlay(g, 'hand', uidOf(p2, 'hand', '誘発削り'));
   assert.equal(g.pending.kind, 'cost');
   assert.equal(g.pending.need, 1);
 });
 
 test('誘発は場の色がなくてもできるが、テキストの色がなければ不発', () => {
-  const g = game([], [AT('再生', T('recycle', 2))]);
-  const p2 = g.ps[1];
-  p2.deck.unshift(...p2.hand.splice(p2.hand.findIndex(c => c.name === '再生'), 1));
-  p2.grave.push(p2.deck.pop(), p2.deck.pop()); // ターン開始に1枚除外されるので2枚
-  endTurn(g); // P2のターン開始で「再生」を引く → 場に何もなくても誘発はできる
+  const { g, p1, p2 } = forceScene([AT('再生', T('recycle', 2))]);
+  p2.grave.push(p2.deck.pop(), p2.deck.pop());
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
   assert.equal(g.pending.kind, 'trigger');
   useTrigger(g, true);
-  assert.equal(p2.grave.length, 1); // 青がないので「戻す」は不発
+  assert.equal(p2.grave.length, 2); // 青がないので「戻す」は不発
   assert.equal(p2.exile.at(-1).name, '再生');
+});
+
+test('誘発で引いたカードは、相手のターン中でも誘発しない（連鎖しない）', () => {
+  const { g, p1, p2 } = forceScene([AT('誘発補給', T('draw', 2)), AT('誘発削り', T('mill', 2)), AT('誘発削り', T('mill', 2))], 1, [F(3)]);
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+  assert.equal(g.pending.kind, 'trigger');
+  useTrigger(g, true); // 自分の「引く」で誘発カードを2枚引く
+  assert.equal(g.pending, null);
+  assert.equal(p2.hand.filter(c => c.name === '誘発削り').length, 2);
 });
 
 // 盤面を直接組み立てる：P1は赤と青が場にあり、手札に「連撃」（青：2枚引かせる → 赤：3枚削る）

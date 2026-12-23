@@ -6,7 +6,7 @@ const control = [F(2), A('誘い', T('force')), F(3), A('掃除', T('gexile')), 
 const attrition = [F(1), A('', T('mill')), F(2), A('', T('bexile')), A('', T('mill', 2)), A('', T('hexile')), F(1), A('', T('gexile')), A('', T('mill')), F(2), A('', T('bexile', 2)), A('', T('hexile')), A('', T('mill', 2)), F(1), A('', T('mill'), T('bexile')), A('', T('gexile', 1, { sel: 'any' })), F(2), A('', T('mill', 3)), A('', T('hexile')), A('', T('bexile'))];
 const mono = [F(1), A('', T('mill')), F(1), A('', T('mill')), A('', T('mill', 2)), A('', T('mill')), F(1), A('', T('mill', 2)), A('', T('mill')), A('', T('mill', 3)), F(1), A('', T('mill', 2)), A('', T('mill')), A('', T('mill', 3)), F(1), A('', T('mill')), A('', T('mill', 2)), F(1), A('', T('mill', 3)), A('', T('mill'))];
 
-// 誘発（青）：引いたときにコスト0で撃てるカードを多めに。相手の「引かせる」にも反撃できる
+// 誘発（青）：相手の「引かせる」に、コスト0で撃ち返すカードを多めに
 const trigger = [F(3), F(3), AT('', T('force', 2)), AT('', T('force')), F(3), A('', T('force', 2)), AT('', T('force', 3)), F(3), AT('', T('recycle', 2)), A('', T('force')), AT('', T('force', 2)), F(3), A('', T('force', 2)), AT('', T('force')), F(3), AT('', T('force', 3)), A('', T('force')), AT('', T('force')), F(3), AT('', T('force', 2))];
 
 export const TEMPLATES = [
@@ -14,6 +14,6 @@ export const TEMPLATES = [
   { id: 't-control', name: 'コントロール（紫＋青）', desc: '引かせて手札を落とす', cards: control },
   { id: 't-attrition', name: '消耗戦（赤＋紫）', desc: '底を抜き、手札を剥ぎ取る', cards: attrition },
   { id: 't-mono', name: '単色削り（赤）', desc: '色事故なしで削るだけ', cards: mono },
-  { id: 't-trigger', name: '誘発（青）', desc: '引いた瞬間にコスト0で撃ち返す', cards: trigger },
+  { id: 't-trigger', name: '誘発（青）', desc: '引かされた瞬間にコスト0で撃ち返す', cards: trigger },
 ];
 export const templateById = id => TEMPLATES.find(t => t.id === id);
