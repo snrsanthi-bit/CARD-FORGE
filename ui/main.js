@@ -89,7 +89,7 @@ function cardH(c,o={}){
  if(o.back)return'<div class="card back" role="img" aria-label="裏向きのカード"></div>';
  const cs=cardColors(c),stripe=cs.length>1?'linear-gradient(90deg,'+cs.map(k=>HEX[k]).join(',')+')':(HEX[cs[0]]||'#8a8270');
  const p=o.p,cost=p&&c.type!=='field'?nowCost(p,c):cCost(c);
- const eff=c.type==='field'?`${orbs(fieldColors(c))} ${fieldDesc(c)}`:(c.trigger?`<div class="effect trig">${orbs(['T'])}<span>誘発：引いたとき0コストで使える</span></div>`:'')+(c.texts||[]).map(t=>`<div class="effect${p&&!ok(p,tReq(t))?' faded':''}">${orbs(tReq(t))}<span>${esc(VERBS[t.v].d(t))}</span></div>`).join('');
+ const eff=c.type==='field'?`${orbs(fieldColors(c))} ${fieldDesc(c)}`:(c.trigger?`<div class="effect trig">${orbs(['T'])}<span>誘発：相手に引かされたとき0コストで使える</span></div>`:'')+(c.texts||[]).map(t=>`<div class="effect${p&&!ok(p,tReq(t))?' faded':''}">${orbs(tReq(t))}<span>${esc(VERBS[t.v].d(t))}</span></div>`).join('');
  const cls='card'+(o.cls?' '+o.cls:''),st=`--suit:${HEX[cs[0]]||'#8a8270'};--stripe:${stripe}`,ti=`${esc(c.name)}｜${esc(effText(c))}`;
  const inner=`<div class="stripe"></div><div class="cardtitle"><span>${esc(c.name)}</span>${cost?`<span class="cost">${cost}</span>`:''}</div><div class="emblem" aria-hidden="true">${c.type==='field'?'♦':GLY[cs[0]]||'◇'}</div><div class="effects">${eff}</div>${o.tag||''}`;
  return o.a?`<button type="button" class="${cls}" style="${st}" title="${ti}" data-a="${o.a}" ${o.data||''}>${inner}</button>`:`<div class="${cls}" style="${st}" title="${ti}">${inner}</div>`;
@@ -202,7 +202,7 @@ function playModalH(){
  if(isBot(actor(G)))return'';
  if(pd.kind==='trigger'){
   const P=G.ps[pd.who],card=P.hand.find(c=>c.uid===pd.uid);
-  return modalH(`PLAYER ${pd.who+1}：誘発`,`<p>「${esc(card.name)}」を引きました。誘発なので、今すぐコスト0で使えます（相手のターン中でも）。</p><p class="subtitle">中のテキストは、場に色がある分だけ発動します。</p><div class="cards">${cardH(card,{p:P})}</div><p class="subtitle">使わなければ、そのまま手札に残ります。</p>`,`<button type="button" data-a="trigN">使わない</button><button type="button" class="primary" data-a="trigY">誘発で使う</button>`);
+  return modalH(`PLAYER ${pd.who+1}：誘発`,`<p>「${esc(card.name)}」を引きました。相手に引かされた誘発カードなので、今すぐコスト0で使えます。</p><p class="subtitle">中のテキストは、場に色がある分だけ発動します。</p><div class="cards">${cardH(card,{p:P})}</div><p class="subtitle">使わなければ、そのまま手札に残ります。</p>`,`<button type="button" data-a="trigN">使わない</button><button type="button" class="primary" data-a="trigY">誘発で使う</button>`);
  }
  if(pd.kind==='texts'){
   const p=pd.trigger?G.ps[pd.who]:me(G),card=pd.trigger?pd.card:p[pd.zone].find(c=>c.uid===pd.uid),cost=pd.trigger?0:nowCost(p,card,pd.on);

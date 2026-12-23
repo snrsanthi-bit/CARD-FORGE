@@ -63,6 +63,9 @@ export function minCost(p, c) {
 export const canPay = (p, c, z) => p.hand.length - (z === 'hand' ? 1 : 0) >= minCost(p, c);
 // 誘発できるか：誘発付きの攻撃カードなら、場の色に関係なく誘発できる（中のテキストは色がある分だけ発動）
 export const canTrigger = (p, c) => !!(c && c.type === 'atk' && c.trigger);
+// 誘発するドローか：相手のターン中に、相手のカードの効果で引かされたときだけ。
+// 自分のターンのドロー（ターン開始・自分の「引く」）や、自分の誘発で引いたカードでは誘発しない（連鎖を防ぐ）
+const triggers = (g, d) => d.why === 'force' && d.who !== g.cur;
 
 // ---- 勝敗 ----
 export function checkLO(g) {
@@ -74,13 +77,13 @@ export function checkLO(g) {
   return g.winner != null;
 }
 
-// ---- ドロー（1枚ずつ。誘発できるカードを引いたら、そこで止めて使うか聞く） ----
+// ---- ドロー（1枚ずつ。相手に引かされたカードが誘発付きなら、そこで止めて使うか聞く） ----
 // d: { who, left, done, why }。途中で止まったら d を残しておき、続きから再開する
 function drawSome(g, d) {
   const P = g.ps[d.who];
   while (d.left > 0 && P.deck.length) {
     const c = P.deck.shift(); P.hand.push(c); d.left--; d.done++;
-    if (canTrigger(P, c)) {
+    if (triggers(g, d) && canTrigger(P, c)) {
       g.pending = { kind: 'trigger', who: d.who, uid: c.uid };
       return 'wait';
     }
