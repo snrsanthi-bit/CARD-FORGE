@@ -3,6 +3,7 @@ import { COL, CJ, HEX, TRIGGER_HEX, COLORS, fieldColors, VERBS, cfg, tReq, tUp, 
 import { TEMPLATES } from '../engine/templates.js';
 import { hooks, createGame, me, opp, avail, ok, nowCost, canPay, endTurn, tryPlay, chooseTexts, confirmPick, cancelPending, pendingItems, actor, useTrigger } from '../engine/game.js';
 import { botStep } from '../bot/bot.js';
+import { smartStep, LEVELS } from '../bot/smart.js';
 import { simulate } from '../sim/simulate.js';
 import { encodeDeck, decodeDeck } from '../engine/deckcode.js';
 import { STEPS, PART_NAMES, TUT_P1, TUT_P2, tutorialBot } from './tutorial.js';
@@ -20,7 +21,9 @@ let lib = { mine: [
   { id: 'm-1', name: 'マイデッキ1', cards: clone(TEMPLATES[0].cards) },
   { id: 'm-2', name: 'マイデッキ2', cards: clone(TEMPLATES[1].cards) },
 ] };
-let setup = { p: [{ deck: 'm-1', ctl: 'human' }, { deck: 't-control', ctl: 'bot' }], speed: 700 };
+let setup = { p: [{ deck: 'm-1', ctl: 'human', lvl: 'hard' }, { deck: 't-control', ctl: 'bot', lvl: 'hard' }], speed: 700 };
+const BOT_LVLS = ['normal', 'hard', 'max'];
+const lvlOf = st => BOT_LVLS.includes(st && st.lvl) ? st.lvl : 'hard';
 let S = { view: 'edit', edit: 'm-1', sel: 0, hide: true, log: true, modal: null, msg: '', drag: null, light: false, simRes: null, simN: 100, showBot: false };
 
 const shared = () => lib.shared || (lib.shared = []);
@@ -66,13 +69,14 @@ function newGame() {
   if (botTimer) { clearTimeout(botTimer); botTimer = null; }
   if (setupProblem()) { G = null; hist = []; return false; }
   G = createGame(setup.p.map(st => { const dk = deckById(st.deck); return { deckName: dk.name, cards: dk.cards, ctl: st.ctl }; }));
+  G.ps.forEach((p, i) => { p.lvl = lvlOf(setup.p[i]); }); // BOTの強さ
   hist = [];
   return true;
 }
 // botの番なら少し待ってから1手進める
 function schedule() {
   if (!G || G.winner != null || botTimer || !isBot(actor(G))) return;
-  botTimer = setTimeout(() => { botTimer = null; if (G && G.winner == null && isBot(actor(G))) { if (S.tut && G.tutorial && !G.pending) tutorialBot(G); else botStep(G); render(); } }, S.tut && G.tutorial ? 1100 : setup.speed);
+  botTimer = setTimeout(() => { botTimer = null; if (G && G.winner == null && isBot(actor(G))) { if (S.tut && G.tutorial && !G.pending) tutorialBot(G); else { const lv = G.ps[actor(G)].lvl || 'normal'; lv === 'normal' ? botStep(G) : smartStep(G, lv); } render(); } }, S.tut && G.tutorial ? 1100 : setup.speed);
 }
 function runSim(n) {
   const decks = setup.p.map(st => { const dk = deckById(st.deck); return { name: dk.name, cards: dk.cards }; });
@@ -170,7 +174,7 @@ function sideH(i){
  const hide=P.ctl==='bot'?!S.showBot:(S.hide&&i!==G.cur&&G.ps[G.cur].ctl!=='bot');
  const can=act&&human&&!busy;
  const okc=(x,z)=>!S.tut||!G.tutorial||tutCardOk(x,z);
- const stats=`<div class="stats"><div class="identity"><span class="avatar" aria-hidden="true">P${i+1}</span><div><b>PLAYER ${i+1}${P.ctl==='bot'?' <span class="botbadge">BOT</span>':''}</b><div class="subtitle">${act?(P.ctl==='bot'?'◆ 思考中…':'◆ 行動中'):G.winner===i?'◆ 勝利':'待機中'}</div><div class="subtitle deckname" title="${esc(P.deckName)}">${esc(P.deckName)}</div></div></div>
+ const stats=`<div class="stats"><div class="identity"><span class="avatar" aria-hidden="true">P${i+1}</span><div><b>PLAYER ${i+1}${P.ctl==='bot'?` <span class="botbadge">BOT・${LEVELS[P.lvl||'normal'].name}</span>`:''}</b><div class="subtitle">${act?(P.ctl==='bot'?'◆ 思考中…':'◆ 行動中'):G.winner===i?'◆ 勝利':'待機中'}</div><div class="subtitle deckname" title="${esc(P.deckName)}">${esc(P.deckName)}</div></div></div>
  <div class="life"><div class="deckglyph" aria-hidden="true">♠</div><div><div class="subtitle">山札 / LIFE</div><strong>${P.deck.length}</strong></div></div>
  <div class="subtitle">使用可能な色</div><div class="resources">${COLORS.map(k=>`<span class="resource" title="${COL[k]}">${orbs([k])}<b>${c[k]}</b></span>`).join('')}${r?`<span class="resource" title="万色">${orbs(['R'])}<b>${r}</b></span>`:''}</div></div>`;
  const field=P.field.map(f=>cardH(f.card,{cls:f.lock?'locked':'',tag:f.lock?`<span class="tag">停止・${f.lock.exp>G.turn?'次ターンまで':'今ターン'}</span>`:''})).join('');
@@ -188,7 +192,7 @@ function playH(){
  <button type="button" data-a="openM" data-v="setup" title="対戦設定" aria-label="対戦設定">⚙</button>
  <label><input type="checkbox" id="hide" data-f="hide"${S.hide?' checked':''}> 手札を隠す</label>${G.ps.some(p=>p.ctl==='bot')?`<label><input type="checkbox" id="showbot" data-f="showBot"${S.showBot?' checked':''}> BOTの手札を見る</label>`:''}</div>`;
  const logs=G.log.slice().reverse().map(e=>`<div class="entry"><b>TURN ${e.t} · ${e.p}</b>${e.lines.map((l,i)=>i?`<br>・${esc(l)}`:esc(l)).join('')}</div>`).join('');
- const legend=`<div class="legend">${COLORS.map(k=>orbs([k])+COL[k]).join('<br>')}<details><summary>仮ルール</summary><div style="line-height:1.6">初期手札2枚。手番は「1枚ドロー（必須）→場に置く→使う→エンド」。誘発は、相手のターン中に相手の効果で山札から離れたとき（引かされた・削られた・除外された）、コスト0で使える（任意。誘発を付けたテキストだけ、場に色がある分だけ発動）。同じ色の場が2枚以上ある色は、その色1つにつきコスト-1。コストは手札から墓地へ送る枚数（無編集0、テキスト追加+1、修飾+1ずつ、誘発1つ+2）。色が揃ったテキストだけ発動し、その分だけ払う。使ったカードは除外。墓地のカードは使えるがコストには使えない。ターン開始時に墓地の一番古い1枚を除外。山札0枚で負け。</div></details></div>`;
+ const legend=`<div class="legend">${COLORS.map(k=>orbs([k])+COL[k]).join('<br>')}<details><summary>仮ルール</summary><div style="line-height:1.6">初期手札2枚。手番は「1枚ドロー（必須）→場に置く→使う→エンド」。誘発は、相手のターン中に相手の効果で山札から離れたとき（引かされた・削られた・除外された）、コスト0で使える（任意。誘発を付けたテキストのうち1つだけ、場に色があれば発動）。同じ色の場が2枚以上ある色は、その色1つにつきコスト-1。コストは手札から墓地へ送る枚数（無編集0、テキスト追加+1、修飾+1ずつ、誘発1つ+2）。色が揃ったテキストだけ発動し、その分だけ払う。使ったカードは除外。墓地のカードは使えるがコストには使えない。ターン開始時に墓地の一番古い1枚を除外。山札0枚で負け。</div></details></div>`;
  return`<div class="layout ${S.log?'':'closed'}"><div class="board">${sideH(1)}${actions}${sideH(0)}</div><aside class="logpanel" aria-label="対戦ログ"><div class="logtitle"><span>対戦ログ</span><button type="button" data-a="logT" aria-label="${S.log?'ログを閉じる':'ログを開く'}">${S.log?'»':'«'}</button></div><div class="logs">${logs}</div>${legend}</aside></div>`;
 }
 function playModalH(){
@@ -203,12 +207,12 @@ function playModalH(){
  if(isBot(actor(G)))return'';
  if(pd.kind==='trigger'){
   const P=G.ps[pd.who],z=pd.zone||'hand',card=P[z].find(c=>c.uid===pd.uid),how={hand:'引かされました',grave:'削られて墓地へ行きました',exile:'山札の下から除外されました'}[z];
-  return modalH(`PLAYER ${pd.who+1}：誘発`,`<p>「${esc(card.name)}」が${how}。誘発カードなので、今すぐコスト0で使えます。</p><p class="subtitle">発動するのは、誘発を付けたテキストのうち、場に色がある分だけです。${z==='exile'?'使わなければ除外されたままです。':''}</p><div class="cards">${cardH(card,{p:P})}</div><p class="subtitle">使わなければ、そのまま手札に残ります。</p>`,`<button type="button" data-a="trigN">使わない</button><button type="button" class="primary" data-a="trigY">誘発で使う</button>`);
+  return modalH(`PLAYER ${pd.who+1}：誘発`,`<p>「${esc(card.name)}」が${how}。誘発カードなので、今すぐコスト0で使えます。</p><p class="subtitle">発動するのは、誘発を付けたテキストのうち1つ（場に色があるもの）です。${z==='exile'?'使わなければ除外されたままです。':''}</p><div class="cards">${cardH(card,{p:P})}</div><p class="subtitle">使わなければ、そのまま手札に残ります。</p>`,`<button type="button" data-a="trigN">使わない</button><button type="button" class="primary" data-a="trigY">誘発で使う</button>`);
  }
  if(pd.kind==='texts'){
   const p=pd.trigger?G.ps[pd.who]:me(G),card=pd.trigger?pd.card:p[pd.zone].find(c=>c.uid===pd.uid),cost=pd.trigger?0:nowCost(p,card,pd.on);
-  const rows=card.texts.map((t,i)=>{const can=pd.fi.includes(i);return`<label class="modalrow${can?'':' faded'}"><input type="checkbox" data-a="tog" data-j="${i}"${can?'':' disabled'}${pd.on.includes(i)?' checked':''}>${orbs(tReq(t))}<span>${esc(VERBS[t.v].d(t))}${can?'':'（色が足りない）'}</span><b>修飾+${tCost(t)}</b></label>`}).join('');
-  return modalH(`「${card.name}」で発動するテキストを選ぶ`,`<p class="subtitle">場に色が揃っているテキストだけ選べます。2つ目からはテキスト追加分（+${cfg.addText}）もかかります。</p>${rows}`,`<span>${pd.trigger?'誘発なのでコスト 0':'コスト '+cost}</span><button type="button" class="primary" data-a="ok">決定</button>`,pd.trigger?'':'cancel');
+  const rows=card.texts.map((t,i)=>{const can=pd.fi.includes(i);return`<label class="modalrow${can?'':' faded'}"><input type="${pd.single?'radio':'checkbox'}" name="tsel" data-a="tog" data-j="${i}"${can?'':' disabled'}${pd.on.includes(i)?' checked':''}>${orbs(tReq(t))}<span>${esc(VERBS[t.v].d(t))}${can?'':'（色が足りない）'}</span><b>修飾+${tCost(t)}</b></label>`}).join('');
+  return modalH(pd.single?`「${card.name}」：誘発で発動するテキストを1つ選ぶ`:`「${card.name}」で発動するテキストを選ぶ`,`<p class="subtitle">${pd.single?'誘発で使うときは、誘発を付けたテキストのうち1つだけ発動します。':`場に色が揃っているテキストだけ選べます。2つ目からはテキスト追加分（+${cfg.addText}）もかかります。`}</p>${rows}`,`<span>${pd.trigger?'誘発なのでコスト 0':'コスト '+cost}</span><button type="button" class="primary" data-a="ok">決定</button>`,pd.trigger?'':'cancel');
  }
  const[pi,z]=pd.kind==='cost'?[G.cur,'hand']:pd.src,P=G.ps[pi];
  const items=pendingItems(G);
@@ -229,9 +233,9 @@ function commonModalH(){
  if(S.modal==='setup'){
   const seat=i=>{const st=setup.p[i],dk=deckById(st.deck);return`<div class="block"><div class="blockhead"><b>PLAYER ${i+1}</b><span>${isTpl(st.deck)?esc(dk.desc||'テンプレート'):'マイデッキ'}</span></div>
    <p><label>デッキ <select id="su-d${i}" data-f="suDeck" data-i="${i}" class="nameinput">${deckOpts(st.deck)}</select></label></p>${dk.cards.length!==20?`<p style="color:var(--red)">このデッキは${dk.cards.length}枚です（20枚が基準）</p>`:''}
-   <div class="chips">${[['human','人が操作'],['bot','BOT']].map(([v,l])=>`<button type="button" class="chip${st.ctl===v?' current':''}" data-a="suCtl" data-i="${i}" data-v="${v}" aria-pressed="${st.ctl===v}">${l}</button>`).join('')}</div></div>`};
+   <div class="chips">${[['human','人が操作'],['bot','BOT']].map(([v,l])=>`<button type="button" class="chip${st.ctl===v?' current':''}" data-a="suCtl" data-i="${i}" data-v="${v}" aria-pressed="${st.ctl===v}">${l}</button>`).join('')}</div>${st.ctl==='bot'?`<p class="subtitle">BOTの強さ</p><div class="chips">${BOT_LVLS.map(v=>`<button type="button" class="chip${lvlOf(st)===v?' current':''}" data-a="suLvl" data-i="${i}" data-v="${v}" aria-pressed="${lvlOf(st)===v}">${LEVELS[v].name}</button>`).join('')}</div><p class="subtitle">${{normal:'目の前の盤面だけを見て、得な手を打つ',hard:'自分の山札は読み、相手の見えないカードは見えたカードから推測して先読みする',max:'相手の手札・山札の並びも全部見えている状態で先読みする'}[lvlOf(st)]}</p>`:''}</div>`};
   return modalH('対戦設定',`${seat(0)}${seat(1)}<div class="block"><div class="blockhead"><b>BOTの速さ</b></div><div class="chips">${[[1200,'ゆっくり'],[700,'普通'],[250,'速い']].map(([v,l])=>`<button type="button" class="chip${setup.speed===v?' current':''}" data-a="suSpeed" data-v="${v}">${l}</button>`).join('')}</div>
-   <p class="subtitle">シミュレーション：両方をBOTにして、上のデッキ同士で高速に対戦し、勝率を出します。</p><div class="flex"><select id="su-n" data-f="simN" class="nameinput" style="width:auto">${[50,100,300].map(n=>`<option value="${n}"${S.simN===n?' selected':''}>${n}戦</option>`).join('')}</select><button type="button" data-a="sim"${setupProblem()?' disabled':''}>シミュレーション</button></div></div>`,`${setupProblem()?`<span style="color:var(--red);font-size:12px">${esc(setupProblem())}</span>`:''}<button type="button" class="primary" data-a="new"${setupProblem()?' disabled':''}>この設定で対戦開始</button>`,'closeM');
+   <p class="subtitle">シミュレーション：両方を「ふつう」のBOTにして、上のデッキ同士で高速に対戦し、勝率を出します。</p><div class="flex"><select id="su-n" data-f="simN" class="nameinput" style="width:auto">${[50,100,300].map(n=>`<option value="${n}"${S.simN===n?' selected':''}>${n}戦</option>`).join('')}</select><button type="button" data-a="sim"${setupProblem()?' disabled':''}>シミュレーション</button></div></div>`,`${setupProblem()?`<span style="color:var(--red);font-size:12px">${esc(setupProblem())}</span>`:''}<button type="button" class="primary" data-a="new"${setupProblem()?' disabled':''}>この設定で対戦開始</button>`,'closeM');
  }
  if(S.modal==='tutOffer')return modalH('はじめての方へ','<p>遊びながら覚えるチュートリアル（5分ほど）があります。対戦の基本、デッキの作り方、共有のしかたを順番に案内します。</p><p class="subtitle">あとからでも、ヘッダーの「遊び方」で始められます。</p>','<button type="button" data-a="tutLater">あとで</button><button type="button" class="primary" data-a="tutStart">チュートリアルを始める</button>');
  if(S.modal==='incoming'&&S.incoming){
@@ -286,7 +290,7 @@ function editH(){
    ${V.count?`<div class="step">枚数 <button type="button" data-a="cnt" data-j="${j}" data-d="-1" aria-label="枚数を減らす"${t.n<=1?' disabled':''}>−</button><b>${t.n}</b><button type="button" data-a="cnt" data-j="${j}" data-d="1" aria-label="枚数を増やす"${t.n>=4?' disabled':''}>＋</button></div>`:''}
    ${V.sel?`<label><input type="checkbox" id="f-s${j}" data-f="sel" data-j="${j}"${t.sel==='any'?' checked':''}> 除外するカードを任意に選ぶ（+${cfg.anySel}）</label>`:''}
    ${V.period?`<label><input type="checkbox" id="f-p${j}" data-f="period" data-j="${j}"${t.period==='long'?' checked':''}> 相手の次のターン終了まで（+${cfg.lockLong}）</label>`:''}
-   <label><input type="checkbox" id="f-t${j}" data-f="trig" data-j="${j}"${t.trig?' checked':''}> ${orbs(['T'])} 誘発を付ける（自分で使うときは+${cfg.trigger}）</label></div>`}).join('')+'<button type="button" data-a="addT">＋ テキストを追加</button>'+`<div class="block"><p class="subtitle">${orbs(['T'])} 誘発：相手のターン中に、相手の効果でこのカードが山札から離れたとき（引かされた・削られた・除外された）、コスト0で使える。誘発で使うと、誘発を付けたテキストだけ発動する。誘発の付け外しは各テキストで。</p></div>`;
+   <label><input type="checkbox" id="f-t${j}" data-f="trig" data-j="${j}"${t.trig?' checked':''}> ${orbs(['T'])} 誘発を付ける（自分で使うときは+${cfg.trigger}）</label></div>`}).join('')+'<button type="button" data-a="addT">＋ テキストを追加</button>'+`<div class="block"><p class="subtitle">${orbs(['T'])} 誘発：相手のターン中に、相手の効果でこのカードが山札から離れたとき（引かされた・削られた・除外された）、コスト0で使える。誘発で使うと、誘発を付けたテキストのうち1つだけ発動する（2つ以上あれば選ぶ）。誘発の付け外しは各テキストで。</p></div>`;
   edit=`<section class="pane"><h2>カード編集 <small class="subtitle">SLOT ${pad(S.sel+1)}</small></h2><div class="flex"><button type="button" data-a="kind" data-k="field" class="${c.type==='field'?'current':''}">場のカード</button><button type="button" data-a="kind" data-k="atk" class="${c.type==='atk'?'current':''}">攻撃カード</button></div>
   <p>カード名 <span class="subtitle">${c.auto?'（自動・中身に合わせて変わります）':`（自由記述・自動なら「${esc(autoName(c))}」）`}</span></p><div class="flex" style="flex-wrap:nowrap"><input class="nameinput" id="f-name" data-f="name" maxlength="30" value="${esc(c.name)}" placeholder="${esc(autoName(c))}" aria-label="カード名">${c.auto?'':'<button type="button" data-a="autoName" style="white-space:nowrap">自動に戻す</button>'}</div>
   ${body}<div class="flex" style="margin-top:16px"><button type="button" data-a="dup" data-i="${S.sel}">複製</button><button type="button" data-a="del" data-i="${S.sel}">削除</button></div></section>`;
@@ -347,10 +351,11 @@ function act(a,d){
  case'delDeck':S.modal='delDeck';break;
  case'delDeckOk':{lib.mine=lib.mine.filter(m=>m.id!==dk.id);setup.p.forEach(p=>{if(p.deck===dk.id)p.deck=lib.mine[0].id});S.edit=lib.mine[0].id;S.sel=0;S.modal=null;break}
  case'copyText':{const el=document.getElementById(d.v);try{navigator.clipboard.writeText(el.value).then(()=>flash('コピーしました'),()=>{el.select();flash('選択しました。手動でコピーしてください')})}catch(e){el.select();flash('選択しました。手動でコピーしてください')}return}
- case'fightShared':{setup.p[0]={deck:S.inMy||(setup.p[0].deck&&!isShared(setup.p[0].deck)?setup.p[0].deck:lib.mine[0].id),ctl:'human'};setup.p[1]={deck:S.incoming,ctl:'bot'};S.modal=null;if(!newGame()){S.modal='setup';flash(setupProblem())}S.view='play';break}
+ case'fightShared':{setup.p[0]={deck:S.inMy||(setup.p[0].deck&&!isShared(setup.p[0].deck)?setup.p[0].deck:lib.mine[0].id),ctl:'human'};setup.p[1]={deck:S.incoming,ctl:'bot',lvl:lvlOf(setup.p[1])};S.modal=null;if(!newGame()){S.modal='setup';flash(setupProblem())}S.view='play';break}
  case'copyShared':{const sd=deckById(S.incoming),id='m-'+uid();lib.mine.push({id,name:sd.name,cards:clone(sd.cards)});S.edit=id;S.sel=0;S.modal=null;S.view='edit';flash('マイデッキにコピーしました');break}
  case'useDeck':setup.p[0].deck=dk.id;S.modal='setup';break;
  case'suCtl':setup.p[i].ctl=d.v;break;
+ case'suLvl':setup.p[i].lvl=d.v;break;
  case'suSpeed':setup.speed=+d.v;break;
  case'sim':if(setupProblem()){flash(setupProblem());break}runSim(S.simN||100);return persist();
  case'theme':S.light=!S.light;break;
@@ -375,7 +380,7 @@ function act(a,d){
  case'pick':{const pd=G.pending;if(!pd)break;const s=pd.sel,k=s.indexOf(d.u);if(k>=0)s.splice(k,1);else if(s.length<pd.need)s.push(d.u);else if(pd.need===1){s[0]=d.u}break}
  case'trigY':useTrigger(G,true);break;
  case'trigN':useTrigger(G,false);break;
- case'tog':{const pd=G.pending,j=+d.j,k=pd.on.indexOf(j);if(k>=0)pd.on.splice(k,1);else{pd.on.push(j);pd.on.sort((a,b)=>a-b)}break}
+ case'tog':{const pd=G.pending,j=+d.j,k=pd.on.indexOf(j);if(pd.single){pd.on=[j];break}if(k>=0)pd.on.splice(k,1);else{pd.on.push(j);pd.on.sort((a,b)=>a-b)}break}
  case'ok':{const pd=G.pending;if(!pd)break;if(pd.kind==='texts')chooseTexts(G,pd.on.slice());else confirmPick(G);break}
  case'cancel':cancelPending(G);break;
  }

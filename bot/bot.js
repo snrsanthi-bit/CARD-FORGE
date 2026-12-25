@@ -29,6 +29,7 @@ export function planCard(p, o, c, z, free = false) {
   let best = null;
   for (let m = 1; m < (1 << fi.length); m++) {
     const S = fi.filter((_, k) => m >> k & 1), cost = free ? 0 : costP(p, c, S);
+    if (free && S.length > 1) continue; // 誘発で使うときは1テキストだけ
     if (cost > have) continue;
     let v = S.reduce((a, i) => a + textVal(c.texts[i], p, o), 0);
     if (S.reduce((a, i) => a + deckDmg(c.texts[i], o), 0) >= o.deck.length) v += 100; // とどめ

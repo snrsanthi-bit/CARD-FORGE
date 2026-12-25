@@ -235,7 +235,8 @@ export function useTrigger(g, yes) {
     P[z] = P[z].filter(c => c.uid !== pd.uid);
     log(g, `  ${P.name}が「${card.name}」を誘発で使用（コスト0）`);
     const fi = fireIdx(P, card).filter(i => card.texts[i].trig); // 誘発で使うと、誘発の付いたテキストだけ発動
-    if (fi.length > 1) { g.pending = { kind: 'texts', trigger: true, card, on: fi.slice(), fi, who: pd.who }; return; }
+    // 誘発テキストが2つ以上発動できるなら、どれか1つを選ぶ（盛るほど撃ち返しが大きくなるのを防ぐ）
+    if (fi.length > 1) { g.pending = { kind: 'texts', trigger: true, single: true, card, on: [fi[0]], fi, who: pd.who }; return; }
     pushFrame(g, card, pd.who, fi);
   }
   resolve(g);
@@ -244,7 +245,8 @@ export function useTrigger(g, yes) {
 export function chooseTexts(g, on) {
   const pd = g.pending; if (!pd || pd.kind !== 'texts') return;
   g.pending = null;
-  const sel = on.filter(i => pd.fi.includes(i));
+  let sel = on.filter(i => pd.fi.includes(i));
+  if (pd.single) sel = sel.slice(0, 1);
   if (pd.trigger) { pushFrame(g, pd.card, pd.who, sel); return resolve(g); }
   payFor(g, pd.zone, pd.uid, sel);
 }
