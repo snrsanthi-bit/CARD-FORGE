@@ -6,6 +6,7 @@ import { botStep } from '../bot/bot.js';
 import { simulate } from '../sim/simulate.js';
 import { encodeDeck, decodeDeck } from '../engine/deckcode.js';
 import { STEPS, PART_NAMES, TUT_P1, TUT_P2, tutorialBot } from './tutorial.js';
+import { controls, paint } from './effects.js';
 
 const KEY = 'cardedit-mock-v1';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -157,7 +158,7 @@ function tutAfterRender() {
 }
 
 function headerH(){
- return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav><button type="button" data-a="tab" data-v="edit" class="${S.view==='edit'?'current':''}">▤ デッキ編集</button><button type="button" data-a="tab" data-v="play" class="${S.view==='play'?'current':''}">⚔ 対戦</button><button type="button" data-a="tutStart">？ 遊び方</button><button type="button" data-a="theme" aria-label="明るさを切り替え" title="明るさを切り替え">◐</button></nav></header>`;
+ return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav>${controls()}<button type="button" data-a="tab" data-v="edit" class="${S.view==='edit'?'current':''}">▤ デッキ編集</button><button type="button" data-a="tab" data-v="play" class="${S.view==='play'?'current':''}">⚔ 対戦</button><button type="button" data-a="tutStart">？ 遊び方</button><button type="button" data-a="theme" aria-label="明るさを切り替え" title="明るさを切り替え">◐</button></nav></header>`;
 }
 
 /* ================= 対戦画面 ================= */
@@ -187,7 +188,7 @@ function playH(){
  <button type="button" data-a="openM" data-v="setup" title="対戦設定" aria-label="対戦設定">⚙</button>
  <label><input type="checkbox" id="hide" data-f="hide"${S.hide?' checked':''}> 手札を隠す</label>${G.ps.some(p=>p.ctl==='bot')?`<label><input type="checkbox" id="showbot" data-f="showBot"${S.showBot?' checked':''}> BOTの手札を見る</label>`:''}</div>`;
  const logs=G.log.slice().reverse().map(e=>`<div class="entry"><b>TURN ${e.t} · ${e.p}</b>${e.lines.map((l,i)=>i?`<br>・${esc(l)}`:esc(l)).join('')}</div>`).join('');
- const legend=`<div class="legend">${COLORS.map(k=>orbs([k])+COL[k]).join('<br>')}<details><summary>仮ルール</summary><div style="line-height:1.6">初期手札2枚。手番は「1枚ドロー（必須）→場に置く→使う→エンド」。誘発付きのカードは、引いたときにコスト0で使える（任意・相手のターン中でも。テキストは場に色がある分だけ発動）。コストは手札から墓地へ送る枚数（無編集0、テキスト追加+1、修飾+1ずつ）。色が揃ったテキストだけ発動し、その分だけ払う。使ったカードは除外。墓地のカードは使えるがコストには使えない。ターン開始時に墓地の一番古い1枚を除外。山札0枚で負け。</div></details></div>`;
+ const legend=`<div class="legend">${COLORS.map(k=>orbs([k])+COL[k]).join('<br>')}<details><summary>仮ルール</summary><div style="line-height:1.6">初期手札2枚。手番は「1枚ドロー（必須）→場に置く→使う→エンド」。誘発は、相手のターン中に相手の効果で山札から離れたとき（引かされた・削られた・除外された）、コスト0で使える（任意。誘発を付けたテキストだけ、場に色がある分だけ発動）。同じ色の場が2枚以上ある色は、その色1つにつきコスト-1。コストは手札から墓地へ送る枚数（無編集0、テキスト追加+1、修飾+1ずつ、誘発1つ+2）。色が揃ったテキストだけ発動し、その分だけ払う。使ったカードは除外。墓地のカードは使えるがコストには使えない。ターン開始時に墓地の一番古い1枚を除外。山札0枚で負け。</div></details></div>`;
  return`<div class="layout ${S.log?'':'closed'}"><div class="board">${sideH(1)}${actions}${sideH(0)}</div><aside class="logpanel" aria-label="対戦ログ"><div class="logtitle"><span>対戦ログ</span><button type="button" data-a="logT" aria-label="${S.log?'ログを閉じる':'ログを開く'}">${S.log?'»':'«'}</button></div><div class="logs">${logs}</div>${legend}</aside></div>`;
 }
 function playModalH(){
@@ -307,6 +308,7 @@ function render(){
  document.getElementById('root').innerHTML=headerH()+'<main>'+body+'</main>'+coachH()+(S.msg?`<div class="toast" role="status">${esc(S.msg)}</div>`:'');
  schedule();
  tutAfterRender();
+ paint(G, S.view === 'play');
 }
 
 /* ================= 操作 ================= */
