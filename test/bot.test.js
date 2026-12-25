@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { T, F, A, AT } from '../engine/rules.js';
 import { createGame, endTurn, tryPlay } from '../engine/game.js';
-import { decideTrigger } from '../bot/bot.js';
+import { decideTrigger, botStep } from '../bot/bot.js';
 
 const deckOf = cards => [...cards, ...Array(20 - cards.length).fill(0).map(() => F(2))];
 const game = (c1, c2) => createGame([{ deckName: 'A', cards: deckOf(c1), ctl: 'bot' }, { deckName: 'B', cards: deckOf(c2), ctl: 'bot' }], { rng: () => 0.1, first: 0 });
@@ -34,4 +34,17 @@ test('待っても変わらないなら、コスト0のうちに誘発する', (
   const pl = decideTrigger(g, g.pending);
   assert.ok(pl);
   assert.deepEqual(pl.S, [0]);
+});
+
+test('先読みbot（つよい・最強）で最後まで対戦でき、1手が重すぎない', async () => {
+  const { smartStep } = await import('../bot/smart.js');
+  const { createGame, actor } = await import('../engine/game.js');
+  const { TEMPLATES } = await import('../engine/templates.js');
+  for (const lv of ['hard', 'max']) {
+    const g = createGame([{ deckName: 'A', cards: TEMPLATES[0].cards, ctl: 'bot' }, { deckName: 'B', cards: TEMPLATES[3].cards, ctl: 'bot' }], { first: 0, rng: () => 0.3 });
+    let guard = 0, slow = 0;
+    while (g.winner == null && guard++ < 3000) { const t = Date.now(); actor(g) === 0 ? smartStep(g, lv) : botStep(g); slow = Math.max(slow, Date.now() - t); }
+    assert.notEqual(g.winner, null);
+    assert.ok(slow < 2000, `${lv} の1手が ${slow}ms`);
+  }
 });
