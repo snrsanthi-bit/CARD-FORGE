@@ -2,7 +2,7 @@
 // 方針：山札を減らす効果（勝ち筋）を優先し、払えるコストの範囲で一番得なテキストの組み合わせを撃つ。
 // ドローはターン開始時に自動で行われる。
 import { cCost, costOf, fieldColors } from '../engine/rules.js';
-import { me, opp, avail, fireIdx, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger } from '../engine/game.js';
+import { me, opp, avail, fireIdx, costP, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger } from '../engine/game.js';
 
 // テキスト1つの価値
 export function textVal(t, p, o) {
@@ -24,11 +24,11 @@ const deckDmg = (t, o) => ['mill', 'bexile', 'force'].includes(t.v) ? Math.min(t
 
 // 発動するテキストの組み合わせを全部試して、一番良いものを返す（free：誘発なのでコスト0）
 export function planCard(p, o, c, z, free = false) {
-  const fi = fireIdx(p, c); if (!fi.length) return null;
+  const fi = fireIdx(p, c).filter(i => !free || c.texts[i].trig); if (!fi.length) return null; // 誘発で使うときは誘発テキストだけ
   const have = free ? Infinity : p.hand.length - (z === 'hand' ? 1 : 0);
   let best = null;
   for (let m = 1; m < (1 << fi.length); m++) {
-    const S = fi.filter((_, k) => m >> k & 1), cost = free ? 0 : costOf(c, S);
+    const S = fi.filter((_, k) => m >> k & 1), cost = free ? 0 : costP(p, c, S);
     if (cost > have) continue;
     let v = S.reduce((a, i) => a + textVal(c.texts[i], p, o), 0);
     if (S.reduce((a, i) => a + deckDmg(c.texts[i], o), 0) >= o.deck.length) v += 100; // とどめ
@@ -56,10 +56,11 @@ function afterFields(P) {
 }
 // 誘発するか：今すぐコスト0で撃つ価値と、場を置いてから誘発分+1を払って撃つ価値を比べる
 export function decideTrigger(g, pd) {
-  const P = g.ps[pd.who], O = g.ps[1 - pd.who], c = P.hand.find(x => x.uid === pd.uid);
+  const z = pd.zone || 'hand', P = g.ps[pd.who], O = g.ps[1 - pd.who], c = P[z].find(x => x.uid === pd.uid);
   if (!c) return null;
-  const now = planCard(P, O, c, 'hand', true);
-  const F = afterFields(P), later = F && planCard(F, O, c, 'hand', false);
+  const now = planCard(P, O, c, z, true);
+  // 除外されたカードは今しか使えない。手札・墓地なら後で自分のターンに使える
+  const F = z === 'exile' ? null : afterFields(P), later = F && planCard(F, O, c, z, false);
   // 誘発は相手のターン中なので、待てば使えるのは次の自分のターン。手札破壊などのリスクで少し割り引く
   const laterScore = later ? later.score * 0.85 : -Infinity;
   if (now && now.score > 0 && now.score >= laterScore) return now;

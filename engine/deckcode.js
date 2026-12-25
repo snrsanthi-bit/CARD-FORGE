@@ -15,9 +15,10 @@ const VERSION = '1';
 function cardToStr(c) {
   let s;
   if (c.type === 'field') s = 'F' + [c.color, ...(c.adds || [])].join('') + (c.resist ? 'r' : '');
-  else s = 'A' + (c.trigger ? 't' : '') + (c.texts || []).map(t => {
+  else s = 'A' + (c.texts || []).map(t => {
     const V = VERBS[t.v];
-    return V2C[t.v] + (V.count ? Math.min(4, Math.max(1, t.n || 1)) : '') + (V.sel && t.sel === 'any' ? 'a' : '') + (V.period && t.period === 'long' ? 'L' : '');
+    // テキストごとの誘発は末尾の T
+    return V2C[t.v] + (V.count ? Math.min(4, Math.max(1, t.n || 1)) : '') + (V.sel && t.sel === 'any' ? 'a' : '') + (V.period && t.period === 'long' ? 'L' : '') + (t.trig ? 'T' : '');
   }).join('');
   if (!c.auto && c.name) s += '~' + c.name;
   return s;
@@ -33,13 +34,14 @@ function strToCard(s) {
     c = { type: 'field', color: ks[0], adds: ks.slice(1), resist: !!m[2], texts: [] };
   } else if (body[0] === 'A') {
     let rest = body.slice(1);
+    // 旧形式：先頭の t ＝カード全体に誘発（全テキストに誘発が付いたものとして読む）
     const trigger = rest[0] === 't'; if (trigger) rest = rest.slice(1);
     const texts = [];
-    const re = /([a-z])([1-4]?)(a?)(L?)/y;
+    const re = /([a-z])([1-4]?)(a?)(L?)(T?)/y;
     while (re.lastIndex < rest.length) {
       const m = re.exec(rest);
       if (!m || !C2V[m[1]]) throw new Error('テキストの形式が不正です');
-      texts.push({ v: C2V[m[1]], n: +m[2] || 1, sel: m[3] ? 'any' : 'new', period: m[4] ? 'long' : 'short' });
+      texts.push({ v: C2V[m[1]], n: +m[2] || 1, sel: m[3] ? 'any' : 'new', period: m[4] ? 'long' : 'short', ...(m[5] ? { trig: true } : {}) });
     }
     c = { type: 'atk', trigger, texts };
   } else throw new Error('カードの形式が不正です');
