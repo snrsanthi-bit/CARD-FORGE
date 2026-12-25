@@ -48,3 +48,14 @@ test('先読みbot（つよい・最強）で最後まで対戦でき、1手が�
     assert.ok(slow < 2000, `${lv} の1手が ${slow}ms`);
   }
 });
+
+test('誘発で使えば勝てるなら、BOTは必ず使う（ふつう・つよい・最強）', async () => {
+  const { smartStep } = await import('../bot/smart.js');
+  for (const lv of ['normal', 'hard', 'max']) {
+    const g = forced({ ...AT('とどめ', T('mill', 2)), uid: 'w1' }, [F(1)], [F(1), F(3), ...[1, 2, 3].map(() => A('', T('mill')))]);
+    g.ps[0].deck = g.ps[0].deck.slice(0, 2); // 相手（P1）の山札は残り2枚
+    assert.equal(g.pending.kind, 'trigger');
+    lv === 'normal' ? botStep(g) : smartStep(g, lv);
+    assert.equal(g.winner, 1, lv);
+  }
+});

@@ -97,6 +97,12 @@ export function smartStep(g, level = 'hard') {
   if (!pd && (g.botActs || 0) > 40) return endTurn(g);
   const who = actor(g), cs = candidates(g);
   if (cs.length === 1) return apply(g, cs[0]);
+  // すぐ勝てる手があれば、試すまでもなくそれを打つ
+  const saved0 = { ...hooks }; hooks.save = null; hooks.notify = null;
+  let win = null;
+  try { for (const a of cs) { if (a.kind === 'end' || a.kind === 'trigN') continue; const s = clone(g); s.rng = rngOf(1); apply(s, a); let k = 0; while (s.winner == null && s.pending && actor(s) === who && k++ < 10) botStep(s); if (s.winner === who) { win = a; break; } } }
+  finally { Object.assign(hooks, saved0); }
+  if (win) return apply(g, win);
   const saved = { ...hooks }; hooks.save = null; hooks.notify = null; // 試しの対戦では画面に触らない
   let best = null;
   try {
@@ -109,7 +115,8 @@ export function smartStep(g, level = 'hard') {
         apply(s, a);
         sum += playout(s, who, L.horizon);
       }
-      const v = sum / seeds.length + (a.kind === 'end' ? -0.001 : 0);
+      // 同じくらいなら、ターンエンドより行動を、誘発を見送るより使うほうを選ぶ
+      const v = sum / seeds.length + (a.kind === 'end' || a.kind === 'trigN' ? -0.001 : 0);
       if (!best || v > best.v) best = { a, v };
     }
   } finally { Object.assign(hooks, saved); }

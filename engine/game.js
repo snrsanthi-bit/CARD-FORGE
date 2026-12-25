@@ -71,7 +71,8 @@ export function minCost(p, c) {
 }
 export const canPay = (p, c, z) => p.hand.length - (z === 'hand' ? 1 : 0) >= minCost(p, c);
 // 誘発できるか：誘発付きの攻撃カードなら、場の色に関係なく誘発できる（中のテキストは色がある分だけ発動）
-export const canTrigger = (p, c) => !!(c && c.type === 'atk' && c.trigger);
+// 場の色の条件はないが、誘発を付けたテキストが1つも発動できない（色がない）なら誘発しない（使っても何も起きないため）
+export const canTrigger = (p, c) => !!(c && c.type === 'atk' && c.trigger) && fireIdx(p, c).some(i => c.texts[i].trig);
 // 誘発するか：相手のターン中に、相手のカードの効果で山札から離れたとき（引かされた・削られた・山札の下から除外された）。
 // 自分のターンのドロー（ターン開始・自分の「引く」）や、自分の誘発で引いたカードでは誘発しない（連鎖を防ぐ）
 const triggers = (g, d) => ['force', 'mill', 'bexile'].includes(d.why) && d.who !== g.cur;
@@ -99,6 +100,7 @@ function drawSome(g, d) {
     }
   }
   d.left = 0;
+  if (d.fin) return null; d.fin = true; // ログは1回だけ
   if (d.why === 'mill') { log(g, `  ${P.name}の山札を${d.done}枚削った`); return null; }
   if (d.why === 'bexile') { log(g, `  ${P.name}の山札の下から${d.done}枚除外`); return null; }
   if (d.done && d.why) log(g, `  ${d.why === 'self' ? '' : P.name + 'に'}${d.done}枚${d.why === 'self' ? '引いた' : '引かせた'}`);
@@ -165,7 +167,7 @@ function resolve(g) {
   while (g.res && g.res.length) {
     const fr = g.res[g.res.length - 1];
     if (fr.draw) {
-      if (fr.draw.left > 0 && drawSome(g, fr.draw) === 'wait') return; // ドローの途中で誘発
+      if (drawSome(g, fr.draw) === 'wait') return; // ドローの途中で誘発（最後の1枚で止まっていたら、ここでログを出して終わる）
       fr.draw = null;
     }
     if (!fr.card) { g.res.pop(); continue; } // ターン開始のドローだけの枠
