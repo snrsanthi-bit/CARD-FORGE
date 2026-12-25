@@ -64,6 +64,7 @@ export function decideTrigger(g, pd) {
   const F = z === 'exile' ? null : afterFields(P), later = F && planCard(F, O, c, z, false);
   // 誘発は相手のターン中なので、待てば使えるのは次の自分のターン。手札破壊などのリスクで少し割り引く
   const laterScore = later ? later.score * 0.85 : -Infinity;
+  if (now && now.score >= 100) return now; // 今使えば勝てるなら必ず使う
   if (now && now.score > 0 && now.score >= laterScore) return now;
   return null; // 待つ（手札に残す）
 }

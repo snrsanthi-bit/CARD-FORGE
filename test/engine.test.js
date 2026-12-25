@@ -305,6 +305,7 @@ test('山札の下から除外された誘発カードも誘発できる。使�
   const p1 = g.ps[0], p2 = g.ps[1];
   p1.field.push({ card: p1.hand.splice(p1.hand.findIndex(c => c.type === 'field'), 1)[0], lock: null });
   p2.deck.push({ ...AT('撃ち返し', T('mill')), uid: 't3' });
+  p2.field.push({ card: F(1), lock: null }); // 撃ち返し（赤）を撃てる色
   tryPlay(g, 'hand', uidOf(p1, 'hand', '底抜き'));
   assert.equal(g.pending.kind, 'trigger');
   assert.equal(g.pending.zone, 'exile');
@@ -335,14 +336,20 @@ test('旧形式の「カードに誘発」は、全テキストに誘発が付�
   assert.ok(c.texts.every(t => t.trig));
 });
 
-test('誘発は場の色がなくてもできるが、テキストの色がなければ不発', () => {
+test('誘発を付けたテキストが1つも発動できない（色がない）なら、誘発は出ない', () => {
   const { g, p1, p2 } = forceScene([AT('再生', T('recycle', 2))]);
-  p2.grave.push(p2.deck.pop(), p2.deck.pop());
   tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+  assert.equal(g.pending, null); // 青がないので誘発しても何も起きない → 聞かずに手札へ
+  assert.ok(p2.hand.some(c => c.name === '再生'));
+});
+
+test('最後に引かせた1枚が誘発カードでも、「引かせた」ログが出る', () => {
+  const { g, p1, p2 } = forceScene([F(1), AT('誘発削り', T('mill'))], 2, [F(1)]);
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+  g.pending.sel = [p1.hand.find(c => c.name !== '誘い').uid]; confirmPick(g); // 引かせる2のコスト1
   assert.equal(g.pending.kind, 'trigger');
-  useTrigger(g, true);
-  assert.equal(p2.grave.length, 2); // 青がないので「戻す」は不発
-  assert.equal(p2.exile.at(-1).name, '再生');
+  useTrigger(g, false);
+  assert.ok(g.log.at(-1).lines.some(l => l.includes('2枚引かせた')));
 });
 
 test('誘発で引いたカードは、相手のターン中でも誘発しない（連鎖しない）', () => {
