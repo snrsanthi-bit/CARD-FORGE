@@ -55,7 +55,7 @@ function tweak(r, c) {
   const j = Math.floor(r() * c.texts.length), t = c.texts[j], x = r();
   if (x < 0.4 && VERBS[t.v].count) t.n = Math.min(4, Math.max(1, t.n + (r() < 0.5 ? -1 : 1)));
   else if (x < 0.6) c.texts[j] = randText(r);
-  else if (x < 0.7) c.trigger = !c.trigger;
+  else if (x < 0.7) { t.trig = !t.trig; c.trigger = c.texts.some(u => u.trig); } // 誘発はテキストごと
   else if (x < 0.8 && c.texts.length < 3) c.texts.push(randText(r));
   else if (x < 0.9 && c.texts.length > 1) c.texts.splice(j, 1);
   else c.texts[j] = { ...t, v: pick(r, ['mill', 'force', 'bexile', 'draw']) };

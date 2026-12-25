@@ -5,6 +5,14 @@ import { T, F, A, AT } from '../engine/rules.js';
 import { TEMPLATES } from '../engine/templates.js';
 import { encodeDeck, decodeDeck } from '../engine/deckcode.js';
 
+test('テキストごとの誘発が戻る。旧形式（先頭の t）は全テキストに誘発', () => {
+  const card = A('', { ...T('mill', 2), trig: true }, T('gexile'));
+  const back = decodeDeck(encodeDeck({ name: 'x', cards: [card] })).cards[0];
+  assert.deepEqual(back.texts.map(t => !!t.trig), [true, false]);
+  const old = Buffer.from(JSON.stringify({ n: 'o', c: ['Atm2f1'] })).toString('base64url');
+  assert.deepEqual(decodeDeck('1' + old).cards[0].texts.map(t => !!t.trig), [true, true]);
+});
+
 const strip = cards => cards.map(c => { const o = JSON.parse(JSON.stringify(c)); delete o.uid; return o; });
 
 test('テンプレートはすべて、コードにして戻すと同じデッキになる', () => {

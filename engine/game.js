@@ -54,18 +54,27 @@ export function ok(p, req) {
   return d <= r;
 }
 export const fireIdx = (p, c) => (c.texts || []).map((t, i) => ok(p, tReq(t)) ? i : -1).filter(i => i >= 0);
-export const nowCost = (p, c, only) => c.type === 'field' ? cCost(c) : costOf(c, only || fireIdx(p, c));
+// 場の重ねがけ：同じ色の場が2枚以上ある色を、発動するテキストが使うなら、その色1つにつきコスト-1（0より下がらない）
+// 止められている場は数えない。色を足した場は、足した色にも1枚ずつ数える
+export function costP(p, c, idx) {
+  const base = costOf(c, idx);
+  if (c.type === 'field' || !cfg.fieldDisc) return base;
+  const [have] = avail(p), cols = new Set(idx.flatMap(i => tReq(c.texts[i])));
+  let d = 0; for (const k of cols) if ((have[k] || 0) >= 2) d += cfg.fieldDisc;
+  return Math.max(0, base - d);
+}
+export const nowCost = (p, c, only) => c.type === 'field' ? cCost(c) : costP(p, c, only || fireIdx(p, c));
 export function minCost(p, c) {
   if (c.type === 'field') return cCost(c);
   const fi = fireIdx(p, c);
-  return fi.length ? Math.min(...fi.map(i => costOf(c, [i]))) : costOf(c, []);
+  return fi.length ? Math.min(...fi.map(i => costP(p, c, [i]))) : costOf(c, []);
 }
 export const canPay = (p, c, z) => p.hand.length - (z === 'hand' ? 1 : 0) >= minCost(p, c);
 // 誘発できるか：誘発付きの攻撃カードなら、場の色に関係なく誘発できる（中のテキストは色がある分だけ発動）
 export const canTrigger = (p, c) => !!(c && c.type === 'atk' && c.trigger);
-// 誘発するドローか：相手のターン中に、相手のカードの効果で引かされたときだけ。
+// 誘発するか：相手のターン中に、相手のカードの効果で山札から離れたとき（引かされた・削られた・山札の下から除外された）。
 // 自分のターンのドロー（ターン開始・自分の「引く」）や、自分の誘発で引いたカードでは誘発しない（連鎖を防ぐ）
-const triggers = (g, d) => d.why === 'force' && d.who !== g.cur;
+const triggers = (g, d) => ['force', 'mill', 'bexile'].includes(d.why) && d.who !== g.cur;
 
 // ---- 勝敗 ----
 export function checkLO(g) {
@@ -77,18 +86,21 @@ export function checkLO(g) {
   return g.winner != null;
 }
 
-// ---- ドロー（1枚ずつ。相手に引かされたカードが誘発付きなら、そこで止めて使うか聞く） ----
+// ---- 山札から1枚ずつ動かす（引く＝手札へ、削る＝墓地へ、山札の下を除外＝除外へ）。誘発付きなら、そこで止めて使うか聞く ----
 // d: { who, left, done, why }。途中で止まったら d を残しておき、続きから再開する
 function drawSome(g, d) {
   const P = g.ps[d.who];
+  const to = d.to || 'hand';
   while (d.left > 0 && P.deck.length) {
-    const c = P.deck.shift(); P.hand.push(c); d.left--; d.done++;
+    const c = d.from === 'bottom' ? P.deck.pop() : P.deck.shift(); P[to].push(c); d.left--; d.done++;
     if (triggers(g, d) && canTrigger(P, c)) {
-      g.pending = { kind: 'trigger', who: d.who, uid: c.uid };
+      g.pending = { kind: 'trigger', who: d.who, uid: c.uid, zone: to };
       return 'wait';
     }
   }
   d.left = 0;
+  if (d.why === 'mill') { log(g, `  ${P.name}の山札を${d.done}枚削った`); return null; }
+  if (d.why === 'bexile') { log(g, `  ${P.name}の山札の下から${d.done}枚除外`); return null; }
   if (d.done && d.why) log(g, `  ${d.why === 'self' ? '' : P.name + 'に'}${d.done}枚${d.why === 'self' ? '引いた' : '引かせた'}`);
   return null;
 }
@@ -173,7 +185,7 @@ function resolve(g) {
 function effect(g, t, fr, p, o) {
   const n = t.n || 1, own = fr.owner, other = 1 - fr.owner;
   switch (t.v) {
-    case 'mill': { const m = o.deck.splice(0, n); o.grave.push(...m); log(g, `  ${o.name}の山札を${m.length}枚削った`); break; }
+    case 'mill': fr.draw = { who: other, left: n, done: 0, why: 'mill', to: 'grave' }; return drawSome(g, fr.draw);
     case 'gexile': {
       if (t.sel === 'any' && o.grave.length) {
         const k = Math.min(n, o.grave.length);
@@ -182,7 +194,7 @@ function effect(g, t, fr, p, o) {
       }
       const m = o.grave.splice(Math.max(0, o.grave.length - n)); o.exile.push(...m); log(g, `  ${o.name}の墓地から${m.length}枚除外`); break;
     }
-    case 'bexile': { const m = o.deck.splice(Math.max(0, o.deck.length - n)); o.exile.push(...m); log(g, `  ${o.name}の山札の下から${m.length}枚除外`); break; }
+    case 'bexile': fr.draw = { who: other, left: n, done: 0, why: 'bexile', to: 'exile', from: 'bottom' }; return drawSome(g, fr.draw);
     case 'draw': fr.draw = { who: own, left: n, done: 0, why: 'self' }; return drawSome(g, fr.draw);
     case 'force': fr.draw = { who: other, left: n, done: 0, why: 'force' }; return drawSome(g, fr.draw);
     case 'recycle': {
@@ -217,12 +229,12 @@ function effect(g, t, fr, p, o) {
 export function useTrigger(g, yes) {
   const pd = g.pending; if (!pd || pd.kind !== 'trigger') return;
   g.pending = null;
-  const P = g.ps[pd.who], card = P.hand.find(c => c.uid === pd.uid);
+  const z = pd.zone || 'hand', P = g.ps[pd.who], card = P[z].find(c => c.uid === pd.uid);
   if (yes && card) {
     save(g);
-    P.hand = P.hand.filter(c => c.uid !== pd.uid);
+    P[z] = P[z].filter(c => c.uid !== pd.uid);
     log(g, `  ${P.name}が「${card.name}」を誘発で使用（コスト0）`);
-    const fi = fireIdx(P, card);
+    const fi = fireIdx(P, card).filter(i => card.texts[i].trig); // 誘発で使うと、誘発の付いたテキストだけ発動
     if (fi.length > 1) { g.pending = { kind: 'texts', trigger: true, card, on: fi.slice(), fi, who: pd.who }; return; }
     pushFrame(g, card, pd.who, fi);
   }

@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cfg, setCfg, DEF_CFG, costOf, cCost, autoName, T, F, A, AT, normalizeCard, deckProblem } from '../engine/rules.js';
 import { TEMPLATES } from '../engine/templates.js';
-import { createGame, me, opp, endTurn, tryPlay, chooseTexts, confirmPick, fireIdx, useTrigger } from '../engine/game.js';
+import { createGame, me, opp, endTurn, tryPlay, chooseTexts, confirmPick, fireIdx, useTrigger, costP } from '../engine/game.js';
+import { VERBS } from '../engine/rules.js';
 import { simulate } from '../sim/simulate.js';
 
 // 決まった順に値を返す乱数（先攻などを固定する）
@@ -217,8 +218,10 @@ test('コストを払えないカードは使えない', () => {
 });
 
 // ---- 誘発（場の色の条件なし） ----
-test('誘発付きのカードは、自分で使うと誘発の分+1のコスト', () => {
-  assert.equal(cCost(AT('', T('mill'))), 1);
+test('誘発はテキストごと。自分で使うと、誘発を付けたテキスト1つにつき+2', () => {
+  assert.equal(cCost(AT('', T('mill'))), 2);
+  assert.equal(cCost(A('', { ...T('mill'), trig: true }, T('gexile'))), 3); // テキスト追加+1、誘発1つ+2
+  assert.equal(costOf(A('', { ...T('mill'), trig: true }, T('gexile')), [1]), 0); // 誘発のないテキストだけなら+2はかからない
   assert.equal(autoName(AT('', T('mill', 2))), '誘発・二連削り');
 });
 
@@ -265,7 +268,71 @@ test('誘発は任意：使わなければ手札に残り、自分で使うと�
   endTurn(g);
   tryPlay(g, 'hand', uidOf(p2, 'hand', '誘発削り'));
   assert.equal(g.pending.kind, 'cost');
-  assert.equal(g.pending.need, 1);
+  assert.equal(g.pending.need, 2);
+});
+
+test('誘発で使うと、誘発を付けたテキストだけ発動する', () => {
+  const { g, p1, p2 } = forceScene([A('半誘発', { ...T('mill', 2), trig: true }, T('gexile', 2))], 1, [F(1), F(2)]);
+  p1.grave.push(F(1), F(1));
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+  assert.equal(g.pending.kind, 'trigger');
+  const deck = p1.deck.length, grave = p1.grave.length;
+  useTrigger(g, true);
+  assert.equal(p1.deck.length, deck - 2); // 削る2（誘発あり）は発動
+  assert.equal(p1.grave.length, grave + 2); // 墓地除外（誘発なし）は発動しない
+});
+
+test('削られて墓地へ行った誘発カードも、その場で誘発できる', () => {
+  const g = game([F(1), A('削り', T('mill', 2))], []);
+  const p1 = g.ps[0], p2 = g.ps[1];
+  p1.field.push({ card: p1.hand.splice(p1.hand.findIndex(c => c.type === 'field'), 1)[0], lock: null });
+  p1.hand.push(p1.deck.shift());
+  p2.deck.unshift({ ...F(1), uid: 't1' }, { ...AT('撃ち返し', T('mill', 2)), uid: 't2' });
+  p2.field.push({ card: F(1), lock: null });
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '削り'));
+  if (g.pending.kind === 'cost') { g.pending.sel = [p1.hand.find(c => c.name !== '削り').uid]; confirmPick(g); }
+  assert.equal(g.pending.kind, 'trigger');
+  assert.equal(g.pending.zone, 'grave');
+  assert.equal(p2.grave.length, 2); // 1枚目と、誘発カード（2枚目）まで削ったところで止まる
+  const before = p1.deck.length;
+  useTrigger(g, true);
+  assert.equal(p1.deck.length, before - 2);
+  assert.equal(p2.exile.at(-1).name, '撃ち返し');
+});
+
+test('山札の下から除外された誘発カードも誘発できる。使わなければ除外のまま', () => {
+  const g = game([F(2), A('底抜き', T('bexile'))], []);
+  const p1 = g.ps[0], p2 = g.ps[1];
+  p1.field.push({ card: p1.hand.splice(p1.hand.findIndex(c => c.type === 'field'), 1)[0], lock: null });
+  p2.deck.push({ ...AT('撃ち返し', T('mill')), uid: 't3' });
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '底抜き'));
+  assert.equal(g.pending.kind, 'trigger');
+  assert.equal(g.pending.zone, 'exile');
+  useTrigger(g, false);
+  assert.equal(p2.exile.at(-1).name, '撃ち返し');
+});
+
+test('同じ色の場が2枚以上なら、その色を使うカードのコスト-1（色ごと・3枚目以降は増えない）', () => {
+  const c = A('', T('mill', 3)), two = A('', T('mill', 2), T('gexile', 2));
+  const P = fs => ({ field: fs.map(card => ({ card, lock: null })) });
+  assert.equal(costP(P([F(1)]), c, [0]), 2);
+  assert.equal(costP(P([F(1), F(1)]), c, [0]), 1);
+  assert.equal(costP(P([F(1), F(1), F(1)]), c, [0]), 1);
+  assert.equal(costP(P([F(1), F(3, { adds: [1] })]), c, [0]), 1); // 色を足した場も数える
+  assert.equal(costP(P([F(1), F(1), F(2), F(2)]), two, [0, 1]), 1); // 赤と紫で-2（3→1）
+  const locked = P([F(1), F(1)]); locked.field[1].lock = { until: 99 };
+  assert.equal(costP(locked, c, [0]), 2); // 止められた場は数えない
+});
+
+test('捨てさせるは赤紫、除外させるは紫青', () => {
+  assert.deepEqual(VERBS.hdisc.colors, [1, 2]);
+  assert.deepEqual(VERBS.hexile.colors, [2, 3]);
+});
+
+test('旧形式の「カードに誘発」は、全テキストに誘発が付いたものとして読む', () => {
+  const c = normalizeCard({ type: 'atk', trigger: true, auto: true, texts: [T('mill'), T('force')] });
+  assert.ok(c.trigger);
+  assert.ok(c.texts.every(t => t.trig));
 });
 
 test('誘発は場の色がなくてもできるが、テキストの色がなければ不発', () => {
