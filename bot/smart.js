@@ -30,7 +30,7 @@ function candidates(g) {
     const z = pd.zone || 'hand', c = P[z].find(x => x.uid === pd.uid), out = [{ kind: 'trigN' }];
     if (!c) return out;
     const fi = fireIdx(P, c).filter(i => c.texts[i].trig);
-    for (let m = 1; m < 1 << fi.length; m++) out.push({ kind: 'trigY', S: fi.filter((_, k) => (m >> k) & 1) });
+    for (const i of fi) out.push({ kind: 'trigY', S: [i] }); // 誘発で使うときは1テキストだけ選ぶ
     if (!fi.length) out.push({ kind: 'trigY', S: [] });
     return out;
   }

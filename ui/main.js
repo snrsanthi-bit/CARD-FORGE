@@ -192,7 +192,7 @@ function playH(){
  <button type="button" data-a="openM" data-v="setup" title="対戦設定" aria-label="対戦設定">⚙</button>
  <label><input type="checkbox" id="hide" data-f="hide"${S.hide?' checked':''}> 手札を隠す</label>${G.ps.some(p=>p.ctl==='bot')?`<label><input type="checkbox" id="showbot" data-f="showBot"${S.showBot?' checked':''}> BOTの手札を見る</label>`:''}</div>`;
  const logs=G.log.slice().reverse().map(e=>`<div class="entry"><b>TURN ${e.t} · ${e.p}</b>${e.lines.map((l,i)=>i?`<br>・${esc(l)}`:esc(l)).join('')}</div>`).join('');
- const legend=`<div class="legend">${COLORS.map(k=>orbs([k])+COL[k]).join('<br>')}<details><summary>仮ルール</summary><div style="line-height:1.6">初期手札2枚。手番は「1枚ドロー（必須）→場に置く→使う→エンド」。誘発は、相手のターン中に相手の効果で山札から離れたとき（引かされた・削られた・除外された）、コスト0で使える（任意。誘発を付けたテキストだけ、場に色がある分だけ発動）。同じ色の場が2枚以上ある色は、その色1つにつきコスト-1。コストは手札から墓地へ送る枚数（無編集0、テキスト追加+1、修飾+1ずつ、誘発1つ+2）。色が揃ったテキストだけ発動し、その分だけ払う。使ったカードは除外。墓地のカードは使えるがコストには使えない。ターン開始時に墓地の一番古い1枚を除外。山札0枚で負け。</div></details></div>`;
+ const legend=`<div class="legend">${COLORS.map(k=>orbs([k])+COL[k]).join('<br>')}<details><summary>仮ルール</summary><div style="line-height:1.6">初期手札2枚。手番は「1枚ドロー（必須）→場に置く→使う→エンド」。誘発は、相手のターン中に相手の効果で山札から離れたとき（引かされた・削られた・除外された）、コスト0で使える（任意。誘発を付けたテキストのうち1つだけ、場に色があれば発動）。同じ色の場が2枚以上ある色は、その色1つにつきコスト-1。コストは手札から墓地へ送る枚数（無編集0、テキスト追加+1、修飾+1ずつ、誘発1つ+2）。色が揃ったテキストだけ発動し、その分だけ払う。使ったカードは除外。墓地のカードは使えるがコストには使えない。ターン開始時に墓地の一番古い1枚を除外。山札0枚で負け。</div></details></div>`;
  return`<div class="layout ${S.log?'':'closed'}"><div class="board">${sideH(1)}${actions}${sideH(0)}</div><aside class="logpanel" aria-label="対戦ログ"><div class="logtitle"><span>対戦ログ</span><button type="button" data-a="logT" aria-label="${S.log?'ログを閉じる':'ログを開く'}">${S.log?'»':'«'}</button></div><div class="logs">${logs}</div>${legend}</aside></div>`;
 }
 function playModalH(){
@@ -207,12 +207,12 @@ function playModalH(){
  if(isBot(actor(G)))return'';
  if(pd.kind==='trigger'){
   const P=G.ps[pd.who],z=pd.zone||'hand',card=P[z].find(c=>c.uid===pd.uid),how={hand:'引かされました',grave:'削られて墓地へ行きました',exile:'山札の下から除外されました'}[z];
-  return modalH(`PLAYER ${pd.who+1}：誘発`,`<p>「${esc(card.name)}」が${how}。誘発カードなので、今すぐコスト0で使えます。</p><p class="subtitle">発動するのは、誘発を付けたテキストのうち、場に色がある分だけです。${z==='exile'?'使わなければ除外されたままです。':''}</p><div class="cards">${cardH(card,{p:P})}</div><p class="subtitle">使わなければ、そのまま手札に残ります。</p>`,`<button type="button" data-a="trigN">使わない</button><button type="button" class="primary" data-a="trigY">誘発で使う</button>`);
+  return modalH(`PLAYER ${pd.who+1}：誘発`,`<p>「${esc(card.name)}」が${how}。誘発カードなので、今すぐコスト0で使えます。</p><p class="subtitle">発動するのは、誘発を付けたテキストのうち1つ（場に色があるもの）です。${z==='exile'?'使わなければ除外されたままです。':''}</p><div class="cards">${cardH(card,{p:P})}</div><p class="subtitle">使わなければ、そのまま手札に残ります。</p>`,`<button type="button" data-a="trigN">使わない</button><button type="button" class="primary" data-a="trigY">誘発で使う</button>`);
  }
  if(pd.kind==='texts'){
   const p=pd.trigger?G.ps[pd.who]:me(G),card=pd.trigger?pd.card:p[pd.zone].find(c=>c.uid===pd.uid),cost=pd.trigger?0:nowCost(p,card,pd.on);
-  const rows=card.texts.map((t,i)=>{const can=pd.fi.includes(i);return`<label class="modalrow${can?'':' faded'}"><input type="checkbox" data-a="tog" data-j="${i}"${can?'':' disabled'}${pd.on.includes(i)?' checked':''}>${orbs(tReq(t))}<span>${esc(VERBS[t.v].d(t))}${can?'':'（色が足りない）'}</span><b>修飾+${tCost(t)}</b></label>`}).join('');
-  return modalH(`「${card.name}」で発動するテキストを選ぶ`,`<p class="subtitle">場に色が揃っているテキストだけ選べます。2つ目からはテキスト追加分（+${cfg.addText}）もかかります。</p>${rows}`,`<span>${pd.trigger?'誘発なのでコスト 0':'コスト '+cost}</span><button type="button" class="primary" data-a="ok">決定</button>`,pd.trigger?'':'cancel');
+  const rows=card.texts.map((t,i)=>{const can=pd.fi.includes(i);return`<label class="modalrow${can?'':' faded'}"><input type="${pd.single?'radio':'checkbox'}" name="tsel" data-a="tog" data-j="${i}"${can?'':' disabled'}${pd.on.includes(i)?' checked':''}>${orbs(tReq(t))}<span>${esc(VERBS[t.v].d(t))}${can?'':'（色が足りない）'}</span><b>修飾+${tCost(t)}</b></label>`}).join('');
+  return modalH(pd.single?`「${card.name}」：誘発で発動するテキストを1つ選ぶ`:`「${card.name}」で発動するテキストを選ぶ`,`<p class="subtitle">${pd.single?'誘発で使うときは、誘発を付けたテキストのうち1つだけ発動します。':`場に色が揃っているテキストだけ選べます。2つ目からはテキスト追加分（+${cfg.addText}）もかかります。`}</p>${rows}`,`<span>${pd.trigger?'誘発なのでコスト 0':'コスト '+cost}</span><button type="button" class="primary" data-a="ok">決定</button>`,pd.trigger?'':'cancel');
  }
  const[pi,z]=pd.kind==='cost'?[G.cur,'hand']:pd.src,P=G.ps[pi];
  const items=pendingItems(G);
@@ -290,7 +290,7 @@ function editH(){
    ${V.count?`<div class="step">枚数 <button type="button" data-a="cnt" data-j="${j}" data-d="-1" aria-label="枚数を減らす"${t.n<=1?' disabled':''}>−</button><b>${t.n}</b><button type="button" data-a="cnt" data-j="${j}" data-d="1" aria-label="枚数を増やす"${t.n>=4?' disabled':''}>＋</button></div>`:''}
    ${V.sel?`<label><input type="checkbox" id="f-s${j}" data-f="sel" data-j="${j}"${t.sel==='any'?' checked':''}> 除外するカードを任意に選ぶ（+${cfg.anySel}）</label>`:''}
    ${V.period?`<label><input type="checkbox" id="f-p${j}" data-f="period" data-j="${j}"${t.period==='long'?' checked':''}> 相手の次のターン終了まで（+${cfg.lockLong}）</label>`:''}
-   <label><input type="checkbox" id="f-t${j}" data-f="trig" data-j="${j}"${t.trig?' checked':''}> ${orbs(['T'])} 誘発を付ける（自分で使うときは+${cfg.trigger}）</label></div>`}).join('')+'<button type="button" data-a="addT">＋ テキストを追加</button>'+`<div class="block"><p class="subtitle">${orbs(['T'])} 誘発：相手のターン中に、相手の効果でこのカードが山札から離れたとき（引かされた・削られた・除外された）、コスト0で使える。誘発で使うと、誘発を付けたテキストだけ発動する。誘発の付け外しは各テキストで。</p></div>`;
+   <label><input type="checkbox" id="f-t${j}" data-f="trig" data-j="${j}"${t.trig?' checked':''}> ${orbs(['T'])} 誘発を付ける（自分で使うときは+${cfg.trigger}）</label></div>`}).join('')+'<button type="button" data-a="addT">＋ テキストを追加</button>'+`<div class="block"><p class="subtitle">${orbs(['T'])} 誘発：相手のターン中に、相手の効果でこのカードが山札から離れたとき（引かされた・削られた・除外された）、コスト0で使える。誘発で使うと、誘発を付けたテキストのうち1つだけ発動する（2つ以上あれば選ぶ）。誘発の付け外しは各テキストで。</p></div>`;
   edit=`<section class="pane"><h2>カード編集 <small class="subtitle">SLOT ${pad(S.sel+1)}</small></h2><div class="flex"><button type="button" data-a="kind" data-k="field" class="${c.type==='field'?'current':''}">場のカード</button><button type="button" data-a="kind" data-k="atk" class="${c.type==='atk'?'current':''}">攻撃カード</button></div>
   <p>カード名 <span class="subtitle">${c.auto?'（自動・中身に合わせて変わります）':`（自由記述・自動なら「${esc(autoName(c))}」）`}</span></p><div class="flex" style="flex-wrap:nowrap"><input class="nameinput" id="f-name" data-f="name" maxlength="30" value="${esc(c.name)}" placeholder="${esc(autoName(c))}" aria-label="カード名">${c.auto?'':'<button type="button" data-a="autoName" style="white-space:nowrap">自動に戻す</button>'}</div>
   ${body}<div class="flex" style="margin-top:16px"><button type="button" data-a="dup" data-i="${S.sel}">複製</button><button type="button" data-a="del" data-i="${S.sel}">削除</button></div></section>`;
@@ -380,7 +380,7 @@ function act(a,d){
  case'pick':{const pd=G.pending;if(!pd)break;const s=pd.sel,k=s.indexOf(d.u);if(k>=0)s.splice(k,1);else if(s.length<pd.need)s.push(d.u);else if(pd.need===1){s[0]=d.u}break}
  case'trigY':useTrigger(G,true);break;
  case'trigN':useTrigger(G,false);break;
- case'tog':{const pd=G.pending,j=+d.j,k=pd.on.indexOf(j);if(k>=0)pd.on.splice(k,1);else{pd.on.push(j);pd.on.sort((a,b)=>a-b)}break}
+ case'tog':{const pd=G.pending,j=+d.j,k=pd.on.indexOf(j);if(pd.single){pd.on=[j];break}if(k>=0)pd.on.splice(k,1);else{pd.on.push(j);pd.on.sort((a,b)=>a-b)}break}
  case'ok':{const pd=G.pending;if(!pd)break;if(pd.kind==='texts')chooseTexts(G,pd.on.slice());else confirmPick(G);break}
  case'cancel':cancelPending(G);break;
  }

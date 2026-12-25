@@ -394,3 +394,15 @@ test('誘発しなければ、そのまま削られて負ける', () => {
   useTrigger(g, false); // 2枚引いて（4→2）、3枚削られて0枚
   assert.equal(g.winner, 0);
 });
+
+test('誘発テキストが2つ以上あるときは、どれか1つを選んで発動する', () => {
+  const { g, p1, p2 } = forceScene([{ ...A('二択', { ...T('mill', 2), trig: true }, { ...T('force', 3), trig: true }), uid: 'q1' }], 1, [F(1), F(3)]);
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+  useTrigger(g, true);
+  assert.equal(g.pending.kind, 'texts');
+  assert.ok(g.pending.single);
+  const deck = p1.deck.length, hand = p1.hand.length;
+  chooseTexts(g, [0, 1]); // 2つ選んでも、最初の1つだけ
+  assert.equal(p1.deck.length, deck - 2);
+  assert.equal(p1.hand.length, hand);
+});

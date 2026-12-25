@@ -66,7 +66,7 @@ export const STEPS = [
     target: () => document.querySelector('[data-a=end]'), allow: { end: true },
     done: ({ G }) => G.pending && G.pending.kind === 'trigger' && G.pending.who === 0 },
   { part: 1, title: '誘発', view: 'play',
-    text: '相手に引かされたカードは<b>誘発</b>付きでした。誘発は、<b>相手の番に、相手の効果で山札から離れた瞬間</b>（引かされた・削られた・除外された）にコスト0で使えます。自分の番に引いたときは誘発しません。誘発で使うと、誘発を付けたテキストだけ発動します。<b>「誘発で使う」</b>を押しましょう。',
+    text: '相手に引かされたカードは<b>誘発</b>付きでした。誘発は、<b>相手の番に、相手の効果で山札から離れた瞬間</b>（引かされた・削られた・除外された）にコスト0で使えます。自分の番に引いたときは誘発しません。誘発で使うと、誘発を付けたテキストのうち1つだけ発動します。<b>「誘発で使う」</b>を押しましょう。',
     target: () => document.querySelector('.modal [data-a=trigY]'), allow: { trigger: true },
     done: ({ G }) => inExile(G, '誘発・連撃') },
   { part: 1, title: 'とどめ', view: 'play',
