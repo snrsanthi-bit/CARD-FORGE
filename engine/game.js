@@ -160,7 +160,7 @@ function doPlay(g, z, u, costs, only) {
   pushFrame(g, card, g.cur, only || fireIdx(p, card));
   resolve(g);
 }
-const pushFrame = (g, card, owner, only) => { (g.res = g.res || []).push({ card, owner, i: 0, only, draw: null }); };
+const pushFrame = (g, card, owner, only, trig = false) => { (g.res = g.res || []).push({ card, owner, i: 0, only, draw: null, trig }); };
 
 // スタックの一番上から順に解決する。誘発や対象選択で止まったら抜け、選択が済んだらまた呼ばれる
 function resolve(g) {
@@ -185,7 +185,8 @@ function resolve(g) {
   checkLO(g);
 }
 function effect(g, t, fr, p, o) {
-  const n = t.n || 1, own = fr.owner, other = 1 - fr.owner;
+  // 誘発で使ったときは、枚数が半分（切り上げ：4→2、3→2、2→1、1→1）
+  const n = fr.trig && cfg.trigHalf ? Math.ceil((t.n || 1) / 2) : (t.n || 1), own = fr.owner, other = 1 - fr.owner;
   switch (t.v) {
     case 'mill': fr.draw = { who: other, left: n, done: 0, why: 'mill', to: 'grave' }; return drawSome(g, fr.draw);
     case 'gexile': {
@@ -239,7 +240,7 @@ export function useTrigger(g, yes) {
     const fi = fireIdx(P, card).filter(i => card.texts[i].trig); // 誘発で使うと、誘発の付いたテキストだけ発動
     // 誘発テキストが2つ以上発動できるなら、どれか1つを選ぶ（盛るほど撃ち返しが大きくなるのを防ぐ）
     if (fi.length > 1) { g.pending = { kind: 'texts', trigger: true, single: true, card, on: [fi[0]], fi, who: pd.who }; return; }
-    pushFrame(g, card, pd.who, fi);
+    pushFrame(g, card, pd.who, fi, true);
   }
   resolve(g);
 }
@@ -249,7 +250,7 @@ export function chooseTexts(g, on) {
   g.pending = null;
   let sel = on.filter(i => pd.fi.includes(i));
   if (pd.single) sel = sel.slice(0, 1);
-  if (pd.trigger) { pushFrame(g, pd.card, pd.who, sel); return resolve(g); }
+  if (pd.trigger) { pushFrame(g, pd.card, pd.who, sel, true); return resolve(g); }
   payFor(g, pd.zone, pd.uid, sel);
 }
 // コストのカード、または対象を確定する（pd.sel に uid が入っていること）

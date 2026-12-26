@@ -1,7 +1,7 @@
 // 単純なbot。engine にだけ依存する。
 // 方針：山札を減らす効果（勝ち筋）を優先し、払えるコストの範囲で一番得なテキストの組み合わせを撃つ。
 // ドローはターン開始時に自動で行われる。
-import { cCost, costOf, fieldColors } from '../engine/rules.js';
+import { cCost, costOf, fieldColors, cfg } from '../engine/rules.js';
 import { me, opp, avail, fireIdx, costP, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger } from '../engine/game.js';
 
 // テキスト1つの価値
@@ -24,6 +24,7 @@ const deckDmg = (t, o) => ['mill', 'bexile', 'force'].includes(t.v) ? Math.min(t
 
 // 発動するテキストの組み合わせを全部試して、一番良いものを返す（free：誘発なのでコスト0）
 export function planCard(p, o, c, z, free = false) {
+  if (free && cfg.trigHalf) c = { ...c, texts: c.texts.map(t => ({ ...t, n: Math.ceil((t.n || 1) / 2) })) }; // 誘発は枚数半分で見積もる
   const fi = fireIdx(p, c).filter(i => !free || c.texts[i].trig); if (!fi.length) return null; // 誘発で使うときは誘発テキストだけ
   const have = free ? Infinity : p.hand.length - (z === 'hand' ? 1 : 0);
   let best = null;

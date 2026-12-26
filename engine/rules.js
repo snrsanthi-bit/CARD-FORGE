@@ -10,7 +10,7 @@ export const COLORS = [1, 2, 3];
 // 場の色の条件はない。中のテキストは場に色がある分だけ発動する。自分で使うときはコスト+1
 
 // コストの数値。UIの「コストの数値」から書き換えられる（Object.assignで中身を更新する）
-export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, fieldDisc: 1, decay: true };
+export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, fieldDisc: 1, decay: true, trigHalf: true };
 export const cfg = { ...DEF_CFG };
 export function setCfg(c) {
   const o = { ...DEF_CFG };
