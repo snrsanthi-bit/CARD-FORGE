@@ -6,8 +6,8 @@ import { tryPlay, endTurn } from '../engine/game.js';
 
 // あなたのデッキ（上から順に引く）
 //  1〜2枚目：初期手札（赤の場・強襲）／3枚目：1ターン目のドロー（二刀）
-//  4枚目：3ターン目（猛襲）／5枚目：相手に引かされる誘発（誘発・連撃）／6枚目：5ターン目（強襲）
-export const TUT_P1 = [F(1), A('強襲', T('mill')), A('二刀', T('mill'), T('force')), A('猛襲', T('mill', 2)), AT('誘発・連撃', T('mill', 2)), A('強襲', T('mill')),
+//  4枚目：3ターン目（猛襲）／5枚目：相手に引かされる誘発（誘発・猛攻：削る4、誘発では半分の2枚）／6枚目：5ターン目（強襲）
+export const TUT_P1 = [F(1), A('強襲', T('mill')), A('二刀', T('mill'), T('force')), A('猛襲', T('mill', 2)), AT('誘発・猛攻', T('mill', 4)), A('強襲', T('mill')),
   ...Array.from({ length: 14 }, () => F(1))];
 // 練習相手のデッキ（11枚。5ターン目にちょうど削り切れる枚数）
 export const TUT_P2 = [F(3), A('誘い', T('force')), F(3), ...Array.from({ length: 8 }, () => F(3))];
@@ -66,9 +66,9 @@ export const STEPS = [
     target: () => document.querySelector('[data-a=end]'), allow: { end: true },
     done: ({ G }) => G.pending && G.pending.kind === 'trigger' && G.pending.who === 0 },
   { part: 1, title: '誘発', view: 'play',
-    text: '相手に引かされたカードは<b>誘発</b>付きでした。誘発は、<b>相手の番に、相手の効果で山札から離れた瞬間</b>（引かされた・削られた・除外された）にコスト0で使えます。自分の番に引いたときは誘発しません。誘発で使うと、誘発を付けたテキストのうち1つだけ発動します。<b>「誘発で使う」</b>を押しましょう。',
+    text: '相手に引かされたカードは<b>誘発</b>付きでした。誘発は、<b>相手の番に、相手の効果で山札から離れた瞬間</b>（引かされた・削られた・除外された）にコスト0で使えます。自分の番に引いたときは誘発しません。誘発で使うと、誘発を付けたテキストのうち1つだけが、<b>枚数半分</b>（切り上げ）で発動します。このカードは「削る4」なので、2枚削ります。<b>「誘発で使う」</b>を押しましょう。',
     target: () => document.querySelector('.modal [data-a=trigY]'), allow: { trigger: true },
-    done: ({ G }) => inExile(G, '誘発・連撃') },
+    done: ({ G }) => inExile(G, '誘発・猛攻') },
   { part: 1, title: 'とどめ', view: 'play',
     text: '相手の山札は残り1枚です。<b>「強襲」</b>で削り切りましょう。',
     wait: '相手の番です…',

@@ -255,7 +255,7 @@ test('相手のターン中に引かされたら誘発できる（コスト0）'
   assert.equal(g.pending.who, 1);
   const before = p1.deck.length;
   useTrigger(g, true);
-  assert.equal(p1.deck.length, before - 2);
+  assert.equal(p1.deck.length, before - 1); // 削る2は誘発なので半分（1枚）
   assert.equal(p2.hand.some(c => c.name === '誘発削り'), false); // 手札から出て除外へ（コスト0）
   assert.equal(p2.exile.at(-1).name, '誘発削り');
 });
@@ -278,8 +278,8 @@ test('誘発で使うと、誘発を付けたテキストだけ発動する', ()
   assert.equal(g.pending.kind, 'trigger');
   const deck = p1.deck.length, grave = p1.grave.length;
   useTrigger(g, true);
-  assert.equal(p1.deck.length, deck - 2); // 削る2（誘発あり）は発動
-  assert.equal(p1.grave.length, grave + 2); // 墓地除外（誘発なし）は発動しない
+  assert.equal(p1.deck.length, deck - 1); // 削る2（誘発あり）は発動。誘発なので半分の1枚
+  assert.equal(p1.grave.length, grave + 1); // 削った1枚が墓地へ。墓地除外（誘発なし）は発動しない
 });
 
 test('削られて墓地へ行った誘発カードも、その場で誘発できる', () => {
@@ -296,7 +296,7 @@ test('削られて墓地へ行った誘発カードも、その場で誘発で�
   assert.equal(p2.grave.length, 2); // 1枚目と、誘発カード（2枚目）まで削ったところで止まる
   const before = p1.deck.length;
   useTrigger(g, true);
-  assert.equal(p1.deck.length, before - 2);
+  assert.equal(p1.deck.length, before - 1); // 削る2は誘発なので半分
   assert.equal(p2.exile.at(-1).name, '撃ち返し');
 });
 
@@ -353,7 +353,7 @@ test('最後に引かせた1枚が誘発カードでも、「引かせた」ロ�
 });
 
 test('誘発で引いたカードは、相手のターン中でも誘発しない（連鎖しない）', () => {
-  const { g, p1, p2 } = forceScene([AT('誘発補給', T('draw', 2)), AT('誘発削り', T('mill', 2)), AT('誘発削り', T('mill', 2))], 1, [F(3)]);
+  const { g, p1, p2 } = forceScene([AT('誘発補給', T('draw', 4)), AT('誘発削り', T('mill', 2)), AT('誘発削り', T('mill', 2))], 1, [F(3)]);
   tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
   assert.equal(g.pending.kind, 'trigger');
   useTrigger(g, true); // 自分の「引く」で誘発カードを2枚引く
@@ -389,10 +389,10 @@ test('相手の「引かせる」の途中でも、引いた瞬間に誘発で�
   playRengeki(g, p1);
   assert.equal(g.pending.kind, 'trigger'); // 1枚目を引いた瞬間
   assert.equal(g.pending.who, 1);
-  useTrigger(g, true); // 再生：墓地4枚を山札の下へ（山札 3→7）
-  // 続き：2枚目を引く（7→6）→ 3枚削る（6→3）
+  useTrigger(g, true); // 再生（戻す4）は誘発なので半分：墓地2枚を山札の下へ（山札 3→5）
+  // 続き：2枚目を引く（5→4）→ 3枚削る（4→1）
   assert.equal(g.winner, null);
-  assert.equal(p2.deck.length, 3);
+  assert.equal(p2.deck.length, 1);
 });
 
 test('誘発しなければ、そのまま削られて負ける', () => {
@@ -410,6 +410,15 @@ test('誘発テキストが2つ以上あるときは、どれか1つを選んで
   assert.ok(g.pending.single);
   const deck = p1.deck.length, hand = p1.hand.length;
   chooseTexts(g, [0, 1]); // 2つ選んでも、最初の1つだけ
-  assert.equal(p1.deck.length, deck - 2);
+  assert.equal(p1.deck.length, deck - 1);
   assert.equal(p1.hand.length, hand);
+});
+
+test('誘発で使うと、テキストの枚数は半分（切り上げ）', () => {
+  for (const [n, want] of [[1, 1], [2, 1], [3, 2], [4, 2]]) {
+    const { g, p1 } = forceScene([{ ...AT('撃ち返し', T('mill', n)), uid: 'hf' + n }], 1, [F(1)]);
+    tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+    const d = p1.deck.length; useTrigger(g, true);
+    assert.equal(d - p1.deck.length, want, `削る${n}`);
+  }
 });
