@@ -15,8 +15,6 @@ export function textVal(t, p, o) {
     case 'hexile': return Math.min(n, o.hand.length) * 2;
     case 'lock': return o.field.some(f => !f.card.resist && !f.lock) ? (t.period === 'long' ? 3 : 1.2) : 0;
     case 'draw': return p.deck.length > n + 2 ? n * 1.2 : -50;
-    // 墓地を山札に戻す（ライフ回復）。山札が少ないほど価値が高い
-    case 'recycle': return Math.min(n, p.grave.length) * (p.deck.length <= 4 ? 3 : p.deck.length <= 8 ? 1.2 : 0.3);
   }
   return 0;
 }
@@ -33,6 +31,10 @@ export function planCard(p, o, c, z, free = false) {
     if (free && S.length > 1) continue; // 誘発で使うときは1テキストだけ
     if (cost > have) continue;
     let v = S.reduce((a, i) => a + textVal(c.texts[i], p, o), 0);
+    // 戻す：動かす枚数ぶん、使った攻撃カードを回収できる
+    const lim = { mill: o.deck.length, bexile: o.deck.length, force: o.deck.length, draw: p.deck.length, gexile: o.grave.length, hdisc: o.hand.length, hexile: o.hand.length };
+    const mv = S.filter(i => c.texts[i].ret).reduce((a, i) => a + Math.min(c.texts[i].n || 1, lim[c.texts[i].v] || 0), 0);
+    if (mv) v += Math.min(mv, p.exile.filter(x => x.type === 'atk').length) * 0.9;
     if (S.reduce((a, i) => a + deckDmg(c.texts[i], o), 0) >= o.deck.length) v += 100; // とどめ
     const score = v - cost * 1.5 - (z === 'hand' ? 0.8 : 0);
     if (!best || score > best.score) best = { S, score, cost };
@@ -77,9 +79,6 @@ function pickTargets(g, pd) {
     // 複数色の場、または唯一の色の供給源を止めたい
     const rank = f => f.lock ? 9 : Math.min(...fieldColors(f.card).map(k => cnt[k])) - fieldColors(f.card).length;
     return P.field.filter(f => !f.card.resist).sort((a, b) => rank(a) - rank(b)).slice(0, pd.need).map(f => f.card.uid);
-  }
-  if (pd.act === 'recycle') { // 自分の墓地から山札に戻すなら、良いカードを戻したい
-    return P.grave.slice().sort((a, b) => keepVal(P, b) - keepVal(P, a)).slice(0, pd.need).map(c => c.uid);
   }
   const own = pd.who === pi; // 自分の手札から選ぶなら要らないもの、相手の墓地から選ぶなら要るもの
   return P[z].slice().sort((a, b) => own ? keepVal(P, a) - keepVal(P, b) : keepVal(P, b) - keepVal(P, a)).slice(0, pd.need).map(c => c.uid);

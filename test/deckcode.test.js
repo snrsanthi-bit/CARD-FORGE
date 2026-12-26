@@ -25,7 +25,7 @@ test('テンプレートはすべて、コードにして戻すと同じデッ�
 });
 
 test('誘発・修飾・色を足した場・自由記述の名前も戻る', () => {
-  const deck = { name: 'テスト', cards: [F(1, { adds: [3], resist: true }), AT('', T('mill', 3), T('lock', 1, { period: 'long' })), A('わたしの切り札', T('gexile', 2, { sel: 'any' }), T('recycle', 4))] };
+  const deck = { name: 'テスト', cards: [F(1, { adds: [3], resist: true }), AT('', T('mill', 3), T('lock', 1, { period: 'long' })), A('わたしの切り札', T('gexile', 2, { sel: 'any' }), { ...T('draw', 4), ret: true })] };
   const d = decodeDeck(encodeDeck(deck));
   assert.deepEqual(strip(d.cards), strip(deck.cards));
   assert.equal(d.cards[2].name, 'わたしの切り札');
@@ -43,4 +43,12 @@ test('コードは短い（20枚でURLに載せられる長さ）', () => {
 test('壊れたコードは例外になる', () => {
   assert.throws(() => decodeDeck('xyz'));
   assert.throws(() => decodeDeck('1' + 'abc'));
+});
+
+test('戻すの付いたテキストが戻る。旧コードの動詞「戻す」（r）は「引く」になる', () => {
+  const back = decodeDeck(encodeDeck({ name: 'x', cards: [A('', { ...T('mill', 2), ret: true }, T('gexile'))] })).cards[0];
+  assert.deepEqual(back.texts.map(t => !!t.ret), [true, false]);
+  const old = '1' + Buffer.from(JSON.stringify({ n: 'o', c: ['Ar2T'] })).toString('base64url');
+  const t = decodeDeck(old).cards[0].texts[0];
+  assert.equal(t.v, 'draw'); assert.equal(t.n, 2); assert.ok(t.trig);
 });
