@@ -4,11 +4,12 @@
 import { T, F, A, AT } from '../engine/rules.js';
 import { tryPlay, endTurn } from '../engine/game.js';
 
-// あなたのデッキ（上から順に引く）
-//  1〜2枚目：初期手札（赤の場・強襲）／3枚目：1ターン目のドロー（二刀）
-//  4枚目：3ターン目（猛襲）／5枚目：相手に引かされる誘発（誘発・猛攻：削る4、誘発では半分の2枚）／6枚目：5ターン目（強襲）
-export const TUT_P1 = [F(1), A('強襲', T('mill')), A('二刀', T('mill'), T('force')), A('猛襲', T('mill', 2)), AT('誘発・猛攻', T('mill', 4)), A('強襲', T('mill')),
-  ...Array.from({ length: 14 }, () => F(1))];
+// あなたのデッキ（上から順に引く）。初期手札2枚＋1ターン目のドロー1枚に加えて、練習用に2枚（TUT_EXTRA）多く配る
+//  1〜5枚目：1ターン目の手札（赤の場・二刀・強襲・猛襲・赤の場）
+//  6枚目：3ターン目のドロー（強襲）／7枚目：相手に引かされる誘発（削る4、誘発では半分の2枚）／8枚目：5ターン目のドロー（赤の場。とどめのコスト）
+export const TUT_EXTRA = 2;
+export const TUT_P1 = [F(1), A('二刀', T('mill'), T('force')), A('強襲', T('mill')), A('猛襲', T('mill', 3)), F(1), A('強襲', T('mill')), AT('誘発・猛攻', T('mill', 4)),
+  ...Array.from({ length: 13 }, () => F(1))];
 // 練習相手のデッキ（11枚。5ターン目にちょうど削り切れる枚数）
 export const TUT_P2 = [F(3), A('誘い', T('force')), F(3), ...Array.from({ length: 8 }, () => F(3))];
 
@@ -27,7 +28,7 @@ const inExile = (g, name) => g.ps[0].exile.some(c => c.name === name);
  * 手順。
  *  title/text：説明。wait：相手の番などで待っている間の説明
  *  target(ctx)：光らせる要素
- *  allow：操作してよいもの（play：使ってよいカード名と場所、end：ターンエンド、trigger：誘発の判断）
+ *  allow：操作してよいもの（play：使ってよいカード名と場所、pay：コストに選んでよいカード名、end：ターンエンド、trigger：誘発の判断）
  *  done(ctx)：満たしたら次へ。ないときは「次へ」ボタンで進む
  *  enter(ctx)：始めに一度だけ呼ばれる
  */
@@ -41,25 +42,25 @@ export const STEPS = [
     target: c => c.cardEl('赤の場'), allow: { play: [['hand', '赤の場']] },
     done: ({ G }) => G.ps[0].field.some(f => f.card.name === '赤の場') },
   { part: 1, title: '攻撃カードを使う', view: 'play',
-    text: '<b>「二刀」</b>を使いましょう。赤（削る）と青（引かせる）のテキストがありますが、場には赤しかありません。<b>色がないテキストは不発</b>になります。',
-    target: c => c.cardEl('二刀'), allow: { play: [['hand', '二刀']] },
+    text: '攻撃カードを使うには、右上の数字の枚数だけ<b>手札を墓地へ</b>送ります（コスト）。攻撃カードは<b>最低1</b>かかります。<b>「二刀」</b>を使い、コストには<b>「赤の場」</b>を選びましょう。青のテキストは、場に青がないので<b>不発</b>になります。',
+    target: c => document.querySelector('.modal') ? c.pickEl('赤の場') : c.cardEl('二刀'), allow: { play: [['hand', '二刀']], pay: '赤の場' },
     done: ({ G }) => inExile(G, '二刀') },
   { part: 1, title: 'ログを見る', view: 'play',
     text: '右の対戦ログに「不発（色が足りない）」と出ています。相手の山札は1枚減りました。使ったカードは<b>除外</b>されます。',
     target: () => document.querySelector('.logpanel .entry') },
+  { part: 1, title: '墓地のカードも使える', view: 'play',
+    text: 'コストで払った「赤の場」は墓地に行きました。<b>墓地のカードは、手札と同じように使えます</b>（コストの支払いには使えません）。場のカードはコスト0なので、墓地の<b>「赤の場」</b>も置きましょう。',
+    target: c => c.cardEl('赤の場', 'grave'), allow: { play: [['grave', '赤の場']] },
+    done: ({ G }) => G.ps[0].field.length === 2 },
   { part: 1, title: 'ターンエンド', view: 'play',
     text: '<b>ターンエンド</b>を押しましょう。相手の番が終わると、またあなたの番です。',
     wait: '相手の番です。青の場を置いています…',
     target: () => document.querySelector('[data-a=end]'), allow: { end: true },
     done: ({ G }) => G.turn >= 3 && G.cur === 0 && !G.pending },
-  { part: 1, title: 'コスト', view: 'play',
-    text: '<b>「猛襲」</b>（2枚削る）を使いましょう。枚数を増やしたカードは<b>コスト</b>がかかります。コストは<b>手札を墓地へ送る枚数</b>です。右上の数字がコストです。',
-    target: c => c.cardEl('猛襲'), allow: { play: [['hand', '猛襲']] },
+  { part: 1, title: '同じ色の場を重ねる', view: 'play',
+    text: '<b>「猛襲」</b>（3枚削る）を使いましょう。枚数を増やすほどコストは上がり、本当は2かかります。でも<b>同じ色の場が2枚</b>あるので、<b>1安く</b>なっています。コストには「強襲」を選びます。',
+    target: c => document.querySelector('.modal') ? c.pickEl('強襲') : c.cardEl('猛襲'), allow: { play: [['hand', '猛襲']], pay: '強襲' },
     done: ({ G }) => inExile(G, '猛襲') },
-  { part: 1, title: '墓地のカードも使える', view: 'play',
-    text: 'コストで払った「強襲」は墓地に行きました。<b>墓地のカードは、もう一度使えます</b>（ただし、コストの支払いには使えません）。墓地の<b>「強襲」</b>を使いましょう。',
-    target: c => c.cardEl('強襲', 'grave'), allow: { play: [['grave', '強襲']] },
-    done: ({ G }) => inExile(G, '強襲') },
   { part: 1, title: 'ターンエンド', view: 'play',
     text: '<b>ターンエンド</b>を押しましょう。今度は相手が何かしてきます。',
     wait: '相手の番です。相手が「誘い」（1枚引かせる）を使いました…',
@@ -70,9 +71,9 @@ export const STEPS = [
     target: () => document.querySelector('.modal [data-a=trigY]'), allow: { trigger: true },
     done: ({ G }) => inExile(G, '誘発・猛攻') },
   { part: 1, title: 'とどめ', view: 'play',
-    text: '相手の山札は残り1枚です。<b>「強襲」</b>で削り切りましょう。',
+    text: '相手の山札は残り1枚です。手札の<b>「強襲」</b>で削り切りましょう。コストには「赤の場」を選びます。',
     wait: '相手の番です…',
-    target: c => c.cardEl('強襲'), allow: { play: [['hand', '強襲']] },
+    target: c => document.querySelector('.modal') ? c.pickEl('赤の場') : c.cardEl('強襲'), allow: { play: [['hand', '強襲']], pay: '赤の場' },
     done: ({ G }) => G.winner === 0 },
   { part: 1, title: '勝利！', view: 'play',
     text: 'おめでとうございます！ これで対戦の基本はおしまいです。<br>次は、自分のデッキを作ってみましょう。' },
@@ -87,7 +88,7 @@ export const STEPS = [
     enter: ({ S, lib }) => { S.tut.n = lib.mine.length; },
     done: ({ S, lib }) => lib.mine.length > S.tut.n && S.edit.startsWith('m-') },
   { part: 2, title: 'カードを変える', view: 'edit',
-    text: '左の一覧から<b>攻撃カード</b>を選び、真ん中で<b>動詞</b>や<b>枚数</b>を変えてみましょう。<b>名前とコスト</b>が自動で変わります。強くするほどコストが上がります。',
+    text: '左の一覧から<b>攻撃カード</b>を選び、真ん中で<b>動詞</b>や<b>枚数</b>を変えてみましょう。<b>名前とコスト</b>が自動で変わります。強くするほどコストが上がります。テキストには<b>「誘発」か「戻す」</b>のどちらかを付けられます。',
     target: () => document.querySelector('.builder .pane:nth-child(2)'),
     enter: ({ S, edDeck }) => { S.tut.snap = JSON.stringify(edDeck().cards); },
     done: ({ S, edDeck }) => JSON.stringify(edDeck().cards) !== S.tut.snap },

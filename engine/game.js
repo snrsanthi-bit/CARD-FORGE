@@ -54,20 +54,20 @@ export function ok(p, req) {
   return d <= r;
 }
 export const fireIdx = (p, c) => (c.texts || []).map((t, i) => ok(p, tReq(t)) ? i : -1).filter(i => i >= 0);
-// 場の重ねがけ：同じ色の場が2枚以上ある色を、発動するテキストが使うなら、その色1つにつきコスト-1（0より下がらない）
+// 場の重ねがけ：同じ色の場が2枚以上ある色を、発動するテキストが使うなら、その色1つにつきコスト-1。攻撃カードは最低1
 // 止められている場は数えない。色を足した場は、足した色にも1枚ずつ数える
 export function costP(p, c, idx) {
   const base = costOf(c, idx);
-  if (c.type === 'field' || !cfg.fieldDisc) return base;
+  if (c.type === 'field') return base;
   const [have] = avail(p), cols = new Set(idx.flatMap(i => tReq(c.texts[i])));
   let d = 0; for (const k of cols) if ((have[k] || 0) >= 2) d += cfg.fieldDisc;
-  return Math.max(0, base - d);
+  return Math.max(cfg.minAtk, base - d);
 }
 export const nowCost = (p, c, only) => c.type === 'field' ? cCost(c) : costP(p, c, only || fireIdx(p, c));
 export function minCost(p, c) {
   if (c.type === 'field') return cCost(c);
   const fi = fireIdx(p, c);
-  return fi.length ? Math.min(...fi.map(i => costP(p, c, [i]))) : costOf(c, []);
+  return fi.length ? Math.min(...fi.map(i => costP(p, c, [i]))) : costP(p, c, []);
 }
 export const canPay = (p, c, z) => p.hand.length - (z === 'hand' ? 1 : 0) >= minCost(p, c);
 // 誘発できるか：誘発付きの攻撃カードなら、場の色に関係なく誘発できる（中のテキストは色がある分だけ発動）
@@ -168,7 +168,12 @@ function resolve(g) {
     const fr = g.res[g.res.length - 1];
     if (fr.draw) {
       if (drawSome(g, fr.draw) === 'wait') return; // ドローの途中で誘発（最後の1枚で止まっていたら、ここでログを出して終わる）
+      fr.moved = (fr.moved || 0) + fr.draw.done; // このカードで動かした枚数（戻すで使う）
       fr.draw = null;
+    }
+    if (fr.retFrom != null) { // 戻す：直前のテキストで動かした枚数だけ、自分の除外から墓地へ
+      const P = g.ps[fr.owner], k = Math.min(fr.moved - fr.retFrom, P.exile.length); fr.retFrom = null;
+      if (k > 0) { P.grave.push(...P.exile.splice(P.exile.length - k)); log(g, `  戻す：除外から${k}枚を墓地へ`); }
     }
     if (!fr.card) { g.res.pop(); continue; } // ターン開始のドローだけの枠
     if (checkLO(g)) return;
@@ -176,6 +181,7 @@ function resolve(g) {
     if (fr.i < fr.card.texts.length) {
       const t = fr.card.texts[fr.i]; fr.i++;
       if (!fr.only.includes(fr.i - 1)) { log(g, `  ${ok(p, tReq(t)) ? '発動しない（選ばなかった）' : '不発（色が足りない）'}：${VERBS[t.v].name}`); continue; }
+      if (t.ret) { fr.moved = fr.moved || 0; fr.retFrom = fr.moved; }
       if (effect(g, t, fr, p, o) === 'wait') return;
       continue;
     }
@@ -195,19 +201,11 @@ function effect(g, t, fr, p, o) {
         g.pending = { kind: 'pick', who: own, title: `${o.name}の墓地から${k}枚選んで除外`, src: [other, 'grave'], need: k, sel: [], act: 'exile' };
         return 'wait';
       }
-      const m = o.grave.splice(Math.max(0, o.grave.length - n)); o.exile.push(...m); log(g, `  ${o.name}の墓地から${m.length}枚除外`); break;
+      const m = o.grave.splice(Math.max(0, o.grave.length - n)); o.exile.push(...m); fr.moved = (fr.moved || 0) + m.length; log(g, `  ${o.name}の墓地から${m.length}枚除外`); break;
     }
     case 'bexile': fr.draw = { who: other, left: n, done: 0, why: 'bexile', to: 'exile', from: 'bottom' }; return drawSome(g, fr.draw);
     case 'draw': fr.draw = { who: own, left: n, done: 0, why: 'self' }; return drawSome(g, fr.draw);
     case 'force': fr.draw = { who: other, left: n, done: 0, why: 'force' }; return drawSome(g, fr.draw);
-    case 'recycle': {
-      if (t.sel === 'any' && p.grave.length) {
-        const k = Math.min(n, p.grave.length);
-        g.pending = { kind: 'pick', who: own, title: `自分の墓地から${k}枚選んで山札の下へ`, src: [own, 'grave'], need: k, sel: [], act: 'recycle' };
-        return 'wait';
-      }
-      const m = p.grave.splice(0, n); p.deck.push(...m); log(g, `  墓地から${m.length}枚を山札の下へ（残り山札 ${p.deck.length}）`); break;
-    }
     case 'lock': {
       if (!o.field.some(f => !f.card.resist)) { log(g, '  止められる場のカードがない'); break; }
       g.pending = { kind: 'pick', who: own, title: `${o.name}の場のカードを1枚選んで止める`, src: [other, 'field'], need: 1, sel: [], act: 'lock', period: t.period };
@@ -216,7 +214,7 @@ function effect(g, t, fr, p, o) {
     case 'hdisc': {
       let c = 0;
       for (let k = 0; k < n && o.hand.length; k++) { const j = Math.floor(g.rng() * o.hand.length); o.grave.push(...o.hand.splice(j, 1)); c++; }
-      log(g, `  ${o.name}の手札をランダムに${c}枚墓地へ`); break;
+      fr.moved = (fr.moved || 0) + c; log(g, `  ${o.name}の手札をランダムに${c}枚墓地へ`); break;
     }
     case 'hexile': {
       const k = Math.min(n, o.hand.length);
@@ -258,17 +256,14 @@ export function confirmPick(g) {
   const pd = g.pending; if (!pd || pd.sel.length !== pd.need) return;
   if (pd.kind === 'cost') { g.pending = null; return doPlay(g, pd.zone, pd.uid, pd.sel, pd.only); }
   const [pi, z] = pd.src, P = g.ps[pi];
-  if (pd.act === 'recycle') {
-    const m = P.grave.filter(c => pd.sel.includes(c.uid));
-    P.grave = P.grave.filter(c => !pd.sel.includes(c.uid)); P.deck.push(...m);
-    log(g, `  ${m.map(c => c.name).join('、')}を山札の下へ（残り山札 ${P.deck.length}）`);
-  } else if (pd.act === 'lock') {
+  if (pd.act === 'lock') {
     const f = P.field.find(f => f.card.uid === pd.sel[0]);
     f.lock = { exp: g.turn + (pd.period === 'long' ? 1 : 0) };
     log(g, `  「${f.card.name}」を止めた（${pd.period === 'long' ? '相手の次のターン終了まで' : 'このターンの間'}）`);
   } else {
     const m = P[z].filter(c => pd.sel.includes(c.uid));
     P[z] = P[z].filter(c => !pd.sel.includes(c.uid)); P.exile.push(...m);
+    const fr = g.res && g.res[g.res.length - 1]; if (fr) fr.moved = (fr.moved || 0) + m.length;
     log(g, `  ${m.map(c => c.name).join('、')}を除外`);
   }
   g.pending = null; resolve(g);

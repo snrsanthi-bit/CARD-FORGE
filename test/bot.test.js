@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { T, F, A, AT } from '../engine/rules.js';
-import { createGame, endTurn, tryPlay } from '../engine/game.js';
+import { createGame, endTurn, tryPlay, confirmPick } from '../engine/game.js';
 import { decideTrigger, botStep } from '../bot/bot.js';
 
 const deckOf = cards => [...cards, ...Array(20 - cards.length).fill(0).map(() => F(2))];
@@ -17,7 +17,9 @@ function forced(top, p2field, p2hand = []) {
   p2.field.push(...p2field.map(card => ({ card, lock: null })));
   p2.hand.push(...p2hand);
   p2.deck.unshift(top);
+  p1.hand.push({ ...F(2), uid: 'pay' }); // 誘いのコスト1
   tryPlay(g, 'hand', p1.hand.find(c => c.name === '誘い').uid);
+  g.pending.sel = ['pay']; confirmPick(g);
   return g;
 }
 

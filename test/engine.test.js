@@ -15,6 +15,12 @@ const game = (c1, c2, opts = {}) => createGame([
   { deckName: 'A', cards: deckOf(c1) }, { deckName: 'B', cards: deckOf(c2) },
 ], { rng: fixedRng, first: 0, ...opts });
 const uidOf = (p, z, name) => p[z].find(c => c.name === name).uid;
+// カードを使い、コストがかかれば手札の後ろのカードから払う（攻撃カードは最低1かかる）
+function use(g, p, name, z = 'hand') {
+  const uid = uidOf(p, z, name);
+  tryPlay(g, z, uid);
+  if (g.pending?.kind === 'cost') { g.pending.sel = p.hand.filter(c => c.uid !== uid).slice(-g.pending.need).map(c => c.uid); confirmPick(g); }
+}
 
 test('テンプレートはすべて20枚', () => {
   for (const t of TEMPLATES) assert.equal(deckProblem(t.cards), null, t.name);
@@ -25,11 +31,15 @@ test('20枚ちょうどでないデッキは対戦に使えない', () => {
   assert.match(deckProblem([...TEMPLATES[0].cards, F(1)]), /21枚/);
 });
 
-test('コスト：無編集0、枚数+1、テキスト追加+1', () => {
+test('コスト：攻撃カードは最低1、枚数+1、テキスト追加+1、引くは+1', () => {
   setCfg(DEF_CFG);
-  assert.equal(cCost(A('', T('mill'))), 0);
+  assert.equal(cCost(A('', T('mill'))), 1);
+  assert.equal(cCost(A('', T('mill', 2))), 1);
+  assert.equal(cCost(A('', T('draw'))), 1);
+  assert.equal(cCost(A('', T('draw', 2))), 2);
+  assert.equal(cCost(F(1)), 0); // 場のカードは0のまま
   assert.equal(cCost(A('', T('mill', 3))), 2);
-  assert.equal(cCost(A('', T('mill'), T('draw'))), 1);
+  assert.equal(cCost(A('', T('mill'), T('draw'))), 2);
   assert.equal(cCost(A('', T('lock', 1, { period: 'long' }))), 1);
   assert.equal(cCost(F(1, { adds: [3], resist: true })), 2);
   assert.equal(cCost(F(1, { adds: [2, 3] })), 2);
@@ -42,7 +52,7 @@ test('コスト：無編集0、枚数+1、テキスト追加+1', () => {
 
 test('コストの数値の変更が反映される', () => {
   setCfg({ ...DEF_CFG, addText: 3 });
-  assert.equal(cCost(A('', T('mill'), T('draw'))), 3);
+  assert.equal(cCost(A('', T('mill'), T('draw'))), 4);
   setCfg(DEF_CFG);
   assert.equal(cfg.addText, 1);
 });
@@ -102,7 +112,7 @@ test('色が足りないテキストは発動しない', () => {
   tryPlay(g, 'hand', uidOf(p, 'hand', '赤の場'));
   const c = p.hand.find(x => x.name === '二刀');
   assert.deepEqual(fireIdx(p, c), [0]); // 紫がないので「山札の下を除外」は発動しない
-  tryPlay(g, 'hand', c.uid);
+  use(g, p, '二刀');
   assert.equal(opp(g).deck.length, 17); // 削る1枚だけ
   assert.equal(opp(g).exile.length, 0);
   assert.equal(p.exile.length, 1); // 使ったカードは除外
@@ -118,7 +128,8 @@ test('コストは手札から墓地へ。墓地のカードは使える', () =>
   confirmPick(g);
   assert.equal(opp(g).deck.length, 16);
   assert.equal(p.grave[0].name, '強襲');
-  tryPlay(g, 'grave', p.grave[0].uid); // 墓地から使う
+  p.hand.push(p.deck.shift()); // 墓地から使うときもコスト1がかかる
+  use(g, p, '強襲', 'grave');
   assert.equal(opp(g).deck.length, 15);
 });
 
@@ -128,8 +139,9 @@ test('発動するテキストを選べる', () => {
   tryPlay(g, 'hand', uidOf(p, 'hand', '赤の場'));
   tryPlay(g, 'hand', uidOf(p, 'hand', '掘削'));
   assert.equal(g.pending.kind, 'texts');
-  chooseTexts(g, [0]); // 1つ目だけならコスト0
-  assert.equal(g.pending, null);
+  chooseTexts(g, [0]); // 1つ目だけならコスト1（2つとも撃つなら2）
+  assert.equal(g.pending.need, 1);
+  g.pending.sel = [p.hand.find(c => c.name !== '掘削').uid]; confirmPick(g);
   assert.equal(opp(g).deck.length, 17);
 });
 
@@ -170,33 +182,56 @@ test('相手の山札を0枚にすると勝つ', () => {
   assert.equal(g.winner, 0);
 });
 
-test('戻す：墓地の古いカードから山札の下へ', () => {
-  const g = game([F(3), A('再生', T('recycle', 2))], []);
-  const p = me(g);
-  p.grave.push(...p.deck.splice(0, 3).map((c, i) => (c.name = '墓' + i, c))); // 墓地に3枚
-  const before = p.deck.length;
-  tryPlay(g, 'hand', uidOf(p, 'hand', '青の場'));
-  tryPlay(g, 'hand', uidOf(p, 'hand', '再生')); // 枚数+1でコスト1
-  assert.equal(g.pending.kind, 'cost');
-  g.pending.sel = [p.hand.find(c => c.name !== '再生').uid];
-  confirmPick(g);
-  assert.equal(p.deck.length, before + 2);
-  assert.deepEqual(p.deck.slice(-2).map(c => c.name), ['墓0', '墓1']); // 古い順に、山札の下へ
+// 戻す：手札に card、除外に3枚（除0〜除2）がある場面で使い、墓地に戻った名前を返す
+function returned(color, card, prep) {
+  const g = game([F(color), card], []), p = me(g);
+  use(g, p, F(color).name);
+  p.hand.push(...p.deck.splice(0, 5));
+  p.exile.push(...[0, 1, 2].map(i => ({ ...A('除' + i, T('mill')), uid: 'x' + i })));
+  if (prep) prep(g);
+  use(g, p, card.name);
+  if (g.pending?.kind === 'pick') { g.pending.sel = g.ps[g.pending.src[0]][g.pending.src[1]].slice(0, g.pending.need).map(c => c.uid); confirmPick(g); }
+  assert.equal(g.pending, null);
+  return p.grave.map(c => c.name).filter(n => n.startsWith('除'));
+}
+const R = t => ({ ...t, ret: true });
+
+test('戻す：動かした枚数だけ、自分の除外から新しい順に墓地へ', () => {
+  assert.deepEqual(returned(1, A('削', R(T('mill', 2)))), ['除1', '除2']);
+  assert.deepEqual(returned(3, A('引', R(T('draw', 2)))), ['除1', '除2']);
+  assert.deepEqual(returned(3, A('押', R(T('force', 1)))), ['除2']);
+  // 相手の墓地が1枚なら、除外3でも戻るのは1枚
+  assert.deepEqual(returned(2, A('掃', R(T('gexile', 3))), g => g.ps[1].grave.push({ ...F(1), uid: 'g1' })), ['除2']);
+  // 任意に選ぶ除外でも、選んだ枚数だけ戻る
+  assert.deepEqual(returned(2, A('選', R(T('gexile', 1, { sel: 'any' }))), g => g.ps[1].grave.push({ ...F(1), uid: 'g1' }, { ...F(1), uid: 'g2' })), ['除2']);
 });
 
-test('戻す（任意に選ぶ）：選んだカードを山札の下へ', () => {
-  const g = game([F(3), A('選び再生', T('recycle', 1, { sel: 'any' }))], []);
-  const p = me(g);
-  p.grave.push(...p.deck.splice(0, 3).map((c, i) => (c.name = '墓' + i, c)));
-  p.hand.push(p.deck.shift()); // コスト1用
-  tryPlay(g, 'hand', uidOf(p, 'hand', '青の場'));
-  tryPlay(g, 'hand', uidOf(p, 'hand', '選び再生'));
-  g.pending.sel = [p.hand.find(c => c.name !== '選び再生').uid];
-  confirmPick(g);
-  assert.equal(g.pending.act, 'recycle');
-  g.pending.sel = [p.grave.find(c => c.name === '墓2').uid];
-  confirmPick(g);
-  assert.equal(p.deck[p.deck.length - 1].name, '墓2');
+test('戻す：数えるのは、戻すを付けたテキストの分だけ', () => {
+  const g = game([F(1), A('二段', R(T('mill')), T('mill', 2))], []), p = me(g);
+  use(g, p, '赤の場');
+  p.hand.push(...p.deck.splice(0, 5));
+  p.exile.push(...[0, 1, 2].map(i => ({ ...A('除' + i, T('mill')), uid: 'x' + i })));
+  tryPlay(g, 'hand', uidOf(p, 'hand', '二段')); chooseTexts(g, [0, 1]);
+  g.pending.sel = p.hand.filter(c => c.name !== '二段').slice(0, g.pending.need).map(c => c.uid); confirmPick(g);
+  assert.equal(opp(g).deck.length, 15);
+  assert.equal(p.grave.filter(c => c.name.startsWith('除')).length, 1);
+});
+
+test('誘発と戻すは、1つのテキストにどちらか片方だけ。止めるには戻すを付けられない', () => {
+  const c = normalizeCard({ type: 'atk', auto: true, texts: [{ ...T('mill'), trig: true, ret: true }, R(T('lock')), R(T('mill', 2))] });
+  assert.deepEqual(c.texts.map(t => [!!t.trig, !!t.ret]), [[true, false], [false, false], [false, true]]);
+  assert.equal(cCost(A('', R(T('mill', 2)))), 2);
+});
+
+test('旧形式の動詞「戻す」は「引く」として読む', () => {
+  const c = normalizeCard({ type: 'atk', auto: true, texts: [{ v: 'recycle', n: 2, trig: true }] });
+  assert.equal(c.texts[0].v, 'draw'); assert.equal(c.texts[0].n, 2); assert.ok(c.texts[0].trig);
+});
+
+test('同じ色の場が2枚あっても攻撃カードは最低1（タダで撃ち続けるループができない）', () => {
+  const P = { field: [F(2), F(2)].map(card => ({ card, lock: null })), hand: [] };
+  assert.equal(costP(P, A('', R(T('bexile'))), [0]), 1);
+  assert.equal(costP(P, A('', T('bexile')), [0]), 1);
 });
 
 test('シミュレーションが最後まで回り、テンプレート同士で引き分け（詰み）が起きない', () => {
@@ -241,7 +276,8 @@ test('自分のターンのドローでは誘発しない（ターン開始・�
   const g = game([F(3), A('補給', T('draw')), F(1), AT('誘発削り', T('mill', 2)), AT('誘発削り', T('mill', 2))], []);
   const p1 = me(g);
   tryPlay(g, 'hand', uidOf(p1, 'hand', '青の場'));
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '補給')); // 自分の「引く」で誘発カードを引く
+  p1.hand.push({ ...F(2), uid: 'pay' }); // コスト1用
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '補給')); g.pending.sel = ['pay']; confirmPick(g); // 自分の「引く」で誘発カードを引く
   assert.equal(g.pending, null);
   endTurn(g); endTurn(g); // 3ターン目のドローでも誘発カードを引く
   assert.equal(g.pending, null);
@@ -250,7 +286,7 @@ test('自分のターンのドローでは誘発しない（ターン開始・�
 
 test('相手のターン中に引かされたら誘発できる（コスト0）', () => {
   const { g, p1, p2 } = forceScene([AT('誘発削り', T('mill', 2))], 1, [F(1)]);
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+  use(g, p1, '誘い');
   assert.equal(g.pending.kind, 'trigger');
   assert.equal(g.pending.who, 1);
   const before = p1.deck.length;
@@ -262,7 +298,7 @@ test('相手のターン中に引かされたら誘発できる（コスト0）'
 
 test('誘発は任意：使わなければ手札に残り、自分で使うときは誘発分のコストがかかる', () => {
   const { g, p1, p2 } = forceScene([AT('誘発削り', T('mill'))], 1, [F(1)]);
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+  use(g, p1, '誘い');
   useTrigger(g, false);
   assert.ok(p2.hand.some(c => c.name === '誘発削り'));
   endTurn(g);
@@ -274,7 +310,7 @@ test('誘発は任意：使わなければ手札に残り、自分で使うと�
 test('誘発で使うと、誘発を付けたテキストだけ発動する', () => {
   const { g, p1, p2 } = forceScene([A('半誘発', { ...T('mill', 2), trig: true }, T('gexile', 2))], 1, [F(1), F(2)]);
   p1.grave.push(F(1), F(1));
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+  use(g, p1, '誘い');
   assert.equal(g.pending.kind, 'trigger');
   const deck = p1.deck.length, grave = p1.grave.length;
   useTrigger(g, true);
@@ -306,7 +342,7 @@ test('山札の下から除外された誘発カードも誘発できる。使�
   p1.field.push({ card: p1.hand.splice(p1.hand.findIndex(c => c.type === 'field'), 1)[0], lock: null });
   p2.deck.push({ ...AT('撃ち返し', T('mill')), uid: 't3' });
   p2.field.push({ card: F(1), lock: null }); // 撃ち返し（赤）を撃てる色
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '底抜き'));
+  use(g, p1, '底抜き');
   assert.equal(g.pending.kind, 'trigger');
   assert.equal(g.pending.zone, 'exile');
   useTrigger(g, false);
@@ -337,16 +373,15 @@ test('旧形式の「カードに誘発」は、全テキストに誘発が付�
 });
 
 test('誘発を付けたテキストが1つも発動できない（色がない）なら、誘発は出ない', () => {
-  const { g, p1, p2 } = forceScene([AT('再生', T('recycle', 2))]);
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+  const { g, p1, p2 } = forceScene([AT('再生', T('draw', 2))]);
+  use(g, p1, '誘い');
   assert.equal(g.pending, null); // 青がないので誘発しても何も起きない → 聞かずに手札へ
   assert.ok(p2.hand.some(c => c.name === '再生'));
 });
 
 test('最後に引かせた1枚が誘発カードでも、「引かせた」ログが出る', () => {
   const { g, p1, p2 } = forceScene([F(1), AT('誘発削り', T('mill'))], 2, [F(1)]);
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
-  g.pending.sel = [p1.hand.find(c => c.name !== '誘い').uid]; confirmPick(g); // 引かせる2のコスト1
+  use(g, p1, '誘い');
   assert.equal(g.pending.kind, 'trigger');
   useTrigger(g, false);
   assert.ok(g.log.at(-1).lines.some(l => l.includes('2枚引かせた')));
@@ -354,26 +389,21 @@ test('最後に引かせた1枚が誘発カードでも、「引かせた」ロ�
 
 test('誘発で引いたカードは、相手のターン中でも誘発しない（連鎖しない）', () => {
   const { g, p1, p2 } = forceScene([AT('誘発補給', T('draw', 4)), AT('誘発削り', T('mill', 2)), AT('誘発削り', T('mill', 2))], 1, [F(3)]);
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+  use(g, p1, '誘い');
   assert.equal(g.pending.kind, 'trigger');
   useTrigger(g, true); // 自分の「引く」で誘発カードを2枚引く
   assert.equal(g.pending, null);
   assert.equal(p2.hand.filter(c => c.name === '誘発削り').length, 2);
 });
 
-// 盤面を直接組み立てる：P1は赤と青が場にあり、手札に「連撃」（青：2枚引かせる → 赤：3枚削る）
-// P2は青が場にあり、山札4枚（一番上が誘発付きの「再生」＝戻す4枚）、墓地4枚
+// 盤面を直接組み立てる：P1は赤と青が場にあり、手札に「連撃」（青：2枚引かせる → 赤：3枚削る）。P1の山札は1枚
+// P2は赤が場にあり、山札4枚（一番上が誘発付きの「撃ち返し」＝削る2、誘発では1枚）
 function triggerScene() {
-  const g = game([F(1), F(3), A('連撃', T('force', 2), T('mill', 3))], [F(3), AT('再生', T('recycle', 4))]);
-  const p1 = g.ps[0], p2 = g.ps[1];
-  const take = (P, name) => { const z = P.hand.find(c => c.name === name) ? 'hand' : 'deck'; const k = P[z].findIndex(c => c.name === name); return P[z].splice(k, 1)[0]; };
-  p1.field.push({ card: take(p1, '赤の場'), lock: null }, { card: take(p1, '青の場'), lock: null });
-  p2.field.push({ card: take(p2, '青の場'), lock: null }); // 戻すは青の動詞
-  const rec = take(p2, '再生');
-  p2.grave = p2.deck.splice(0, 4);
-  p2.deck = [rec, ...p2.deck.splice(0, 3)];
-  p2.hand = [];
-  p1.hand.push(...p1.deck.splice(0, 4)); // 連撃のコスト4を払う手札
+  const { g, p1, p2 } = forceScene([]);
+  p1.hand.push({ ...A('連撃', T('force', 2), T('mill', 3)), uid: 'rg' }, ...p1.deck.splice(0, 4));
+  p1.deck = p1.deck.slice(0, 1);
+  p2.field.push({ card: F(1), lock: null });
+  p2.deck = [{ ...AT('撃ち返し', T('mill', 2)), uid: 'kb' }, ...p2.deck.slice(0, 3)];
   return { g, p1, p2 };
 }
 function playRengeki(g, p1) {
@@ -389,10 +419,9 @@ test('相手の「引かせる」の途中でも、引いた瞬間に誘発で�
   playRengeki(g, p1);
   assert.equal(g.pending.kind, 'trigger'); // 1枚目を引いた瞬間
   assert.equal(g.pending.who, 1);
-  useTrigger(g, true); // 再生（戻す4）は誘発なので半分：墓地2枚を山札の下へ（山札 3→5）
-  // 続き：2枚目を引く（5→4）→ 3枚削る（4→1）
-  assert.equal(g.winner, null);
-  assert.equal(p2.deck.length, 1);
+  useTrigger(g, true); // P1の最後の1枚を削る。「削る3」より先なので、P2の勝ち
+  assert.equal(g.winner, 1);
+  assert.equal(p2.deck.length, 3);
 });
 
 test('誘発しなければ、そのまま削られて負ける', () => {
@@ -404,7 +433,7 @@ test('誘発しなければ、そのまま削られて負ける', () => {
 
 test('誘発テキストが2つ以上あるときは、どれか1つを選んで発動する', () => {
   const { g, p1, p2 } = forceScene([{ ...A('二択', { ...T('mill', 2), trig: true }, { ...T('force', 3), trig: true }), uid: 'q1' }], 1, [F(1), F(3)]);
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+  use(g, p1, '誘い');
   useTrigger(g, true);
   assert.equal(g.pending.kind, 'texts');
   assert.ok(g.pending.single);
@@ -417,7 +446,7 @@ test('誘発テキストが2つ以上あるときは、どれか1つを選んで
 test('誘発で使うと、テキストの枚数は半分（切り上げ）', () => {
   for (const [n, want] of [[1, 1], [2, 1], [3, 2], [4, 2]]) {
     const { g, p1 } = forceScene([{ ...AT('撃ち返し', T('mill', n)), uid: 'hf' + n }], 1, [F(1)]);
-    tryPlay(g, 'hand', uidOf(p1, 'hand', '誘い'));
+    use(g, p1, '誘い');
     const d = p1.deck.length; useTrigger(g, true);
     assert.equal(d - p1.deck.length, want, `削る${n}`);
   }
