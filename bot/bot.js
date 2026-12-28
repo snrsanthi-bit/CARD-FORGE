@@ -2,7 +2,7 @@
 // 方針：山札を減らす効果（勝ち筋）を優先し、払えるコストの範囲で一番得なテキストの組み合わせを撃つ。
 // ドローはターン開始時に自動で行われる。
 import { cCost, costOf, fieldColors, cfg } from '../engine/rules.js';
-import { me, opp, avail, fireIdx, costP, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger } from '../engine/game.js';
+import { me, opp, avail, fxOn, fireIdx, costP, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger } from '../engine/game.js';
 
 // テキスト1つの価値
 export function textVal(t, p, o) {
@@ -44,6 +44,7 @@ export function planCard(p, o, c, z, free = false) {
 // 手放しても惜しくない順の目安（小さいほど手放してよい）
 export function keepVal(p, c) {
   if (c.type === 'field') {
+    if (c.fx && !fxOn(p, c.fx, c.color)) return c.fx === 'abil' ? 4.5 : 3.5; // まだ働いていない効果は惜しい
     const [cnt] = avail(p), ks = fieldColors(c);
     if (ks.length > 1) return 2 + ks.length; // 複数色の場は手放したくない
     return cnt[c.color] >= 2 ? 0.5 : cnt[c.color] === 1 ? 1.5 : 3;
@@ -76,8 +77,8 @@ function pickTargets(g, pd) {
   const [pi, z] = pd.src, P = g.ps[pi];
   if (pd.act === 'lock') {
     const [cnt] = avail(P);
-    // 複数色の場、または唯一の色の供給源を止めたい
-    const rank = f => f.lock ? 9 : Math.min(...fieldColors(f.card).map(k => cnt[k])) - fieldColors(f.card).length;
+    // 複数色の場、能力の場、または唯一の色の供給源を止めたい
+    const rank = f => f.lock ? 9 : Math.min(...fieldColors(f.card).map(k => cnt[k])) - fieldColors(f.card).length - (f.card.fx === 'abil' ? 2 : 0);
     return P.field.filter(f => !f.card.resist).sort((a, b) => rank(a) - rank(b)).slice(0, pd.need).map(f => f.card.uid);
   }
   const own = pd.who === pi; // 自分の手札から選ぶなら要らないもの、相手の墓地から選ぶなら要るもの
@@ -105,9 +106,14 @@ export function botStep(g) {
   const p = me(g), o = opp(g);
   g.botActs = (g.botActs || 0) + 1;
   if (g.botActs > 40) return endTurn(g);
-  // 場のカードを出す（コスト0、または手札に余裕があるとき）
+  // 場のカードを出す（コスト0、または手札に余裕があるとき）。まだ働いていない効果の場は、手札が減っても早めに置く
   for (const z of ['grave', 'hand']) {
-    const f = p[z].find(c => c.type === 'field' && (cCost(c) === 0 || p.hand.length - (z === 'hand' ? 1 : 0) - cCost(c) >= 2));
+    const wants = c => {
+      const rest = p.hand.length - (z === 'hand' ? 1 : 0) - cCost(c);
+      if (c.fx === 'abil' && c.color === 3 && p.deck.length < 6) return false; // 山札が少ないときに引く枚数を増やさない
+      return cCost(c) === 0 || rest >= 2 || (c.fx && !fxOn(p, c.fx, c.color) && rest >= (c.fx === 'abil' ? 0 : 1));
+    };
+    const f = p[z].find(c => c.type === 'field' && wants(c));
     if (f) return tryPlay(g, z, f.uid);
   }
   let best = null;

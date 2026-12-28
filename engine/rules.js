@@ -10,7 +10,7 @@ export const COLORS = [1, 2, 3];
 // 場の色の条件はない。中のテキストは場に色がある分だけ発動する。自分で使うときは、誘発を付けたテキスト1つにつきコスト+2
 
 // コストの数値。UIの「コストの数値」から書き換えられる（Object.assignで中身を更新する）
-export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 1, minAtk: 1, fieldDisc: 1, decay: true, trigPay: 1 };
+export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 2, minAtk: 1, fieldFx: 1, fieldDisc: 1, decay: true, trigPay: 1 };
 export const cfg = { ...DEF_CFG };
 export function setCfg(c) {
   const o = { ...DEF_CFG };
@@ -32,6 +32,19 @@ export const VERBS = {
   hdisc:  { name: '捨てさせる',     colors: [1, 2], count: 1, d: t => `相手の手札からランダムに${t.n}枚を墓地へ` },
   hexile: { name: '除外させる',     colors: [2, 3], count: 1, d: t => `相手が選んだ手札${t.n}枚を除外` },
 };
+
+// 場のカードに付けられる効果（fx）。付けられるのは1つだけ。付けなければノーマル（色を出すだけ）
+//   軽減（disc）：基本の色を使う攻撃カードのコストが-1／能力（abil）：自分のターン開始時に、基本の色ごとの効果
+//   同じ色の同じ効果は重ならない。止められている場は、色も効果も働かない。色を足しても、効果は基本の色のものだけ
+export const FIELD_FX = { disc: '軽減', abil: '能力' };
+export const ABIL = {
+  1: '相手の山札の上から1枚を墓地へ',
+  2: '相手の墓地の一番古い1枚を除外（墓地が空なら、山札の下から1枚を除外）',
+  3: '1枚多く引く',
+};
+// 盤面の小さいカードに書く短い文（詳しい文は fxText）
+export const ABIL_SHORT = { 1: '毎ターン山札を1枚削る', 2: '毎ターン墓地か山札の下を除外', 3: '毎ターン1枚多く引く' };
+export const fxText = c => c.fx === 'disc' ? `${CJ[c.color]}を使うカードが${cfg.fieldDisc}安い` : c.fx === 'abil' ? `自分のターン開始時、${ABIL[c.color]}` : '';
 
 // テキストに付けるキーワード。1つのテキストに付けられるのは「誘発」か「戻す」のどちらか片方だけ
 //   誘発（trig）：相手のターン中に相手の効果で山札から離れたとき、手札を1枚（trigPay）払って使える。発動するのは誘発テキスト1つ
@@ -55,19 +68,19 @@ export const tCost = t => tUp(t);
 export const fieldColors = c => [...new Set([c.color, ...(c.adds || [])])].filter(k => COLORS.includes(k));
 // 自分で使うときは、発動するテキストのうち誘発1つにつき+2、戻す1つにつき+1。誘発で使うときはこの計算をせず、一律 trigPay 枚
 // costOf は最低コストを当てはめる前の値（場の軽減を引いてから最低1にするため）。表示や支払いには cCost／costP を使う
-// 場のカード：色を1色足すごとに+1（コストを払って1枚で済ませるか、タダで2枚置くかの選択）
+// 場のカード：効果（軽減か能力）を付けると+1。色を1色足すごとに+1（コストを払って1枚で済ませるか、タダで2枚置くかの選択）
 export const costOf = (c, idx) => c.type === 'field'
-  ? (fieldColors(c).length - 1) * cfg.addColor + (c.resist ? cfg.resist : 0)
+  ? (fieldColors(c).length - 1) * cfg.addColor + (c.resist ? cfg.resist : 0) + (c.fx ? cfg.fieldFx : 0)
   : idx.reduce((a, i) => a + tCost(c.texts[i]), 0) + Math.max(0, idx.length - 1) * cfg.addText + idx.filter(i => c.texts[i].trig).length * cfg.trigger + idx.filter(i => c.texts[i].ret).length * cfg.ret;
 export const cCost = c => { const k = costOf(c, (c.texts || []).map((_, i) => i)); return c.type === 'field' ? k : Math.max(cfg.minAtk, k); };
 
 // ---- 命名規則 ----
 // 攻撃カード：テキストごとに「枚数＋選び＋長＋動詞の名詞形」を「・」でつなぐ
-// 場のカード：「（堅牢な）赤／紫／青の場」。色を足したら「赤青の場」のように並べる
+// 場のカード：「（軽減の／能力の）（堅牢な）赤／紫／青の場」。色を足したら「赤青の場」のように並べる
 export const NW = { mill: '削り', gexile: '墓掃き', bexile: '底抜き', draw: '補給', force: '押し付け', lock: '封じ', hdisc: '払い落とし', hexile: '剥ぎ取り' };
 const NN = { 2: '二連', 3: '三連', 4: '四連' };
 export function autoName(c) {
-  if (c.type === 'field') return (c.resist ? '堅牢な' : '') + fieldColors(c).map(k => CJ[k]).join('') + 'の場';
+  if (c.type === 'field') return (c.fx ? FIELD_FX[c.fx] + 'の' : '') + (c.resist ? '堅牢な' : '') + fieldColors(c).map(k => CJ[k]).join('') + 'の場';
   return (c.trigger ? '誘発・' : '') + (c.texts || []).map(t => {
     const V = VERBS[t.v];
     return (V.count && NN[t.n] || '') + (V.sel && t.sel === 'any' ? '選び' : '') + (V.period && t.period === 'long' ? '長' : '') + NW[t.v] + (t.ret ? '回収' : '');
@@ -82,7 +95,7 @@ export const deckProblem = cards => cards.length !== DECK_SIZE ? `${cards.length
 
 // ---- カードを作る ----
 export const T = (v, n = 1, o = {}) => ({ v, n, sel: o.sel || 'new', period: o.period || 'short' });
-export const F = (color, o = {}) => sync({ type: 'field', name: o.name || '', auto: !o.name, color, adds: (o.adds || []).filter(k => k !== color), resist: !!o.resist, texts: [] });
+export const F = (color, o = {}) => sync({ type: 'field', name: o.name || '', auto: !o.name, color, adds: (o.adds || []).filter(k => k !== color), resist: !!o.resist, ...(FIELD_FX[o.fx] ? { fx: o.fx } : {}), texts: [] });
 export const A = (name, ...texts) => sync({ type: 'atk', name: name || '', auto: !name, color: 1, adds: [], resist: false, trigger: false, texts });
 // 誘発付きのカード
 // 誘発付き：渡したテキスト全部に誘発を付ける。一部だけなら T(...) に { trig: true } を付けたものを A に渡す
@@ -102,6 +115,7 @@ export function normalizeCard(c) {
   c.adds = c.rainbow ? COLORS.filter(k => k !== c.color) : (Array.isArray(c.adds) ? c.adds.map(Number).filter(k => COLORS.includes(k) && k !== c.color) : []);
   delete c.rainbow;
   c.resist = !!c.resist;
+  if (c.type !== 'field' || !Object.hasOwn(FIELD_FX, c.fx)) delete c.fx; // 効果のない場（以前のデッキも）はノーマル
   if (c.type === 'atk') c.trigger = c.texts.some(t => t.trig); else delete c.trigger;
   c.auto = !!c.auto;
   c.name = String(c.name || '').slice(0, 30);

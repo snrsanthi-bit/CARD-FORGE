@@ -2,7 +2,7 @@
 //
 // 形式：'1' + base64url(UTF-8 の JSON)。JSON は { n: デッキ名, c: [カードの文字列, …] }
 // カードの文字列：
-//   場のカード    F + 色の数字（基本の色が先頭。例 F13 = 赤青の場）+ r（ロックが効かない）
+//   場のカード    F + 色の数字（基本の色が先頭。例 F13 = 赤青の場）+ r（ロックが効かない）+ d（軽減）か a（能力）
 //   攻撃カード    A + テキストを並べる（旧形式では先頭に t ＝カード全体に誘発）
 //   テキスト      動詞の1文字 + 枚数（1〜4）+ 修飾（a = 任意に選ぶ、L = 次のターンまで）+ キーワード（T = 誘発、R = 戻す）
 //   自由記述の名前があれば、末尾に「~名前」
@@ -15,7 +15,7 @@ const VERSION = '1';
 
 function cardToStr(c) {
   let s;
-  if (c.type === 'field') s = 'F' + [c.color, ...(c.adds || [])].join('') + (c.resist ? 'r' : '');
+  if (c.type === 'field') s = 'F' + [c.color, ...(c.adds || [])].join('') + (c.resist ? 'r' : '') + (c.fx === 'disc' ? 'd' : c.fx === 'abil' ? 'a' : '');
   else s = 'A' + (c.texts || []).map(t => {
     const V = VERBS[t.v];
     return V2C[t.v] + (V.count ? Math.min(4, Math.max(1, t.n || 1)) : '') + (V.sel && t.sel === 'any' ? 'a' : '') + (V.period && t.period === 'long' ? 'L' : '') + (t.trig ? 'T' : t.ret ? 'R' : '');
@@ -28,10 +28,10 @@ function strToCard(s) {
   const k = s.indexOf('~'), name = k >= 0 ? s.slice(k + 1) : '', body = k >= 0 ? s.slice(0, k) : s;
   let c;
   if (body[0] === 'F') {
-    const m = body.slice(1).match(/^(\d+)(r?)$/);
+    const m = body.slice(1).match(/^(\d+)(r?)([da]?)$/);
     if (!m) throw new Error('場のカードの形式が不正です');
     const ks = [...m[1]].map(Number);
-    c = { type: 'field', color: ks[0], adds: ks.slice(1), resist: !!m[2], texts: [] };
+    c = { type: 'field', color: ks[0], adds: ks.slice(1), resist: !!m[2], fx: { d: 'disc', a: 'abil' }[m[3]], texts: [] };
   } else if (body[0] === 'A') {
     let rest = body.slice(1);
     // 旧形式：先頭の t ＝カード全体に誘発（全テキストに誘発が付いたものとして読む）

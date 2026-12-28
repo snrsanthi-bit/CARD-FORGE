@@ -4,12 +4,12 @@
 import { T, F, A, AT } from '../engine/rules.js';
 import { tryPlay, endTurn } from '../engine/game.js';
 
-// あなたのデッキ（上から順に引く）。初期手札2枚＋1ターン目のドロー1枚に加えて、練習用に2枚（TUT_EXTRA）多く配る
-//  1〜5枚目：1ターン目の手札（赤の場・二刀・強襲・猛襲・赤の場）
-//  6枚目：3ターン目のドロー（強襲）／7枚目：相手に引かされる誘発（削る2。コストは強襲）／8枚目：5ターン目のドロー（赤の場。とどめのコスト）
-export const TUT_EXTRA = 2;
-export const TUT_P1 = [F(1), A('二刀', T('mill'), T('force')), A('強襲', T('mill')), A('猛襲', T('mill', 3)), F(1), A('強襲', T('mill')), AT('誘発・連撃', T('mill', 2)),
-  ...Array.from({ length: 13 }, () => F(1))];
+// あなたのデッキ（上から順に引く）。初期手札2枚＋1ターン目のドロー1枚に加えて、練習用に3枚（TUT_EXTRA）多く配る
+//  1〜6枚目：1ターン目の手札（赤の場・二刀・強襲・猛襲・軽減の赤の場・強襲）
+//  7枚目：3ターン目のドロー（強襲）／8枚目：相手に引かされる誘発（削る2。コストは強襲）／9枚目：5ターン目のドロー（赤の場。とどめのコスト）
+export const TUT_EXTRA = 3;
+export const TUT_P1 = [F(1), A('二刀', T('mill'), T('force')), A('強襲', T('mill')), A('猛襲', T('mill', 3)), F(1, { fx: 'disc' }), A('強襲', T('mill')), A('強襲', T('mill')), AT('誘発・連撃', T('mill', 2)),
+  ...Array.from({ length: 12 }, () => F(1))];
 // 練習相手のデッキ（11枚。5ターン目にちょうど削り切れる枚数）
 export const TUT_P2 = [F(3), A('誘い', T('force')), F(3), ...Array.from({ length: 8 }, () => F(3))];
 
@@ -42,23 +42,23 @@ export const STEPS = [
     target: c => c.cardEl('赤の場'), allow: { play: [['hand', '赤の場']] },
     done: ({ G }) => G.ps[0].field.some(f => f.card.name === '赤の場') },
   { part: 1, title: '攻撃カードを使う', view: 'play',
-    text: '攻撃カードを使うには、右上の数字の枚数だけ<b>手札を墓地へ</b>送ります（コスト）。攻撃カードは<b>最低1</b>かかります。<b>「二刀」</b>を使い、コストには<b>「赤の場」</b>を選びましょう。青のテキストは、場に青がないので<b>不発</b>になります。',
-    target: c => document.querySelector('.modal') ? c.pickEl('赤の場') : c.cardEl('二刀'), allow: { play: [['hand', '二刀']], pay: '赤の場' },
+    text: '攻撃カードを使うには、右上の数字の枚数だけ<b>手札を墓地へ</b>送ります（コスト）。攻撃カードは<b>最低1</b>かかります。<b>「二刀」</b>を使い、コストには<b>「軽減の赤の場」</b>を選びましょう。青のテキストは、場に青がないので<b>不発</b>になります。',
+    target: c => document.querySelector('.modal') ? c.pickEl('軽減の赤の場') : c.cardEl('二刀'), allow: { play: [['hand', '二刀']], pay: '軽減の赤の場' },
     done: ({ G }) => inExile(G, '二刀') },
   { part: 1, title: 'ログを見る', view: 'play',
     text: '右の対戦ログに「不発（色が足りない）」と出ています。相手の山札は1枚減りました。使ったカードは<b>除外</b>されます。',
     target: () => document.querySelector('.logpanel .entry') },
   { part: 1, title: '墓地のカードも使える', view: 'play',
-    text: 'コストで払った「赤の場」は墓地に行きました。<b>墓地のカードは、手札と同じように使えます</b>（コストの支払いには使えません）。場のカードはコスト0なので、墓地の<b>「赤の場」</b>も置きましょう。',
-    target: c => c.cardEl('赤の場', 'grave'), allow: { play: [['grave', '赤の場']] },
+    text: 'コストで払った「軽減の赤の場」は墓地に行きました。<b>墓地のカードは、手札と同じように使えます</b>（コストの支払いには使えません）。<b>効果の付いた場のカード</b>は、置くのに1かかります。墓地の<b>「軽減の赤の場」</b>を置き、コストには<b>「強襲」</b>を選びましょう。',
+    target: c => document.querySelector('.modal') ? c.pickEl('強襲') : c.cardEl('軽減の赤の場', 'grave'), allow: { play: [['grave', '軽減の赤の場']], pay: '強襲' },
     done: ({ G }) => G.ps[0].field.length === 2 },
   { part: 1, title: 'ターンエンド', view: 'play',
     text: '<b>ターンエンド</b>を押しましょう。相手の番が終わると、またあなたの番です。',
     wait: '相手の番です。青の場を置いています…',
     target: () => document.querySelector('[data-a=end]'), allow: { end: true },
     done: ({ G }) => G.turn >= 3 && G.cur === 0 && !G.pending },
-  { part: 1, title: '同じ色の場を重ねる', view: 'play',
-    text: '<b>「猛襲」</b>（3枚削る）を使いましょう。枚数を増やすほどコストは上がり、本当は2かかります。でも<b>同じ色の場が2枚</b>あるので、<b>1安く</b>なっています。コストには「強襲」を選びます。',
+  { part: 1, title: '軽減で安く使う', view: 'play',
+    text: '<b>「猛襲」</b>（3枚削る）を使いましょう。枚数を増やすほどコストは上がり、本当は2かかります。でも<b>軽減の赤の場</b>があるので、赤のカードは<b>1安く</b>なっています。コストには「強襲」を選びます。',
     target: c => document.querySelector('.modal') ? c.pickEl('強襲') : c.cardEl('猛襲'), allow: { play: [['hand', '猛襲']], pay: '強襲' },
     done: ({ G }) => inExile(G, '猛襲') },
   { part: 1, title: 'ターンエンド', view: 'play',
@@ -88,7 +88,7 @@ export const STEPS = [
     enter: ({ S, lib }) => { S.tut.n = lib.mine.length; },
     done: ({ S, lib }) => lib.mine.length > S.tut.n && S.edit.startsWith('m-') },
   { part: 2, title: 'カードを変える', view: 'edit',
-    text: '左の一覧から<b>攻撃カード</b>を選び、真ん中で<b>動詞</b>や<b>枚数</b>を変えてみましょう。<b>名前とコスト</b>が自動で変わります。強くするほどコストが上がります。テキストには<b>「誘発」か「戻す」</b>のどちらかを付けられます。',
+    text: '左の一覧から<b>攻撃カード</b>を選び、真ん中で<b>動詞</b>や<b>枚数</b>を変えてみましょう。<b>名前とコスト</b>が自動で変わります。強くするほどコストが上がります。テキストには<b>「誘発」か「戻す」</b>のどちらかを、場のカードには<b>「軽減」か「能力」</b>のどちらかを付けられます。',
     target: () => document.querySelector('.builder .pane:nth-child(2)'),
     enter: ({ S, edDeck }) => { S.tut.snap = JSON.stringify(edDeck().cards); },
     done: ({ S, edDeck }) => JSON.stringify(edDeck().cards) !== S.tut.snap },

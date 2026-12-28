@@ -31,15 +31,15 @@ test('20枚ちょうどでないデッキは対戦に使えない', () => {
   assert.match(deckProblem([...TEMPLATES[0].cards, F(1)]), /21枚/);
 });
 
-test('コスト：攻撃カードは最低1、枚数+1、テキスト追加+1、引くは+1', () => {
+test('コスト：攻撃カードは最低1、枚数+1、テキスト追加+1、引くは+2', () => {
   setCfg(DEF_CFG);
   assert.equal(cCost(A('', T('mill'))), 1);
   assert.equal(cCost(A('', T('mill', 2))), 1);
-  assert.equal(cCost(A('', T('draw'))), 1);
-  assert.equal(cCost(A('', T('draw', 2))), 2);
+  assert.equal(cCost(A('', T('draw'))), 2);
+  assert.equal(cCost(A('', T('draw', 2))), 3);
   assert.equal(cCost(F(1)), 0); // 場のカードは0のまま
   assert.equal(cCost(A('', T('mill', 3))), 2);
-  assert.equal(cCost(A('', T('mill'), T('draw'))), 2);
+  assert.equal(cCost(A('', T('mill'), T('draw'))), 3);
   assert.equal(cCost(A('', T('lock', 1, { period: 'long' }))), 1);
   assert.equal(cCost(F(1, { adds: [3], resist: true })), 2);
   assert.equal(cCost(F(1, { adds: [2, 3] })), 2);
@@ -52,7 +52,7 @@ test('コスト：攻撃カードは最低1、枚数+1、テキスト追加+1、
 
 test('コストの数値の変更が反映される', () => {
   setCfg({ ...DEF_CFG, addText: 3 });
-  assert.equal(cCost(A('', T('mill'), T('draw'))), 4);
+  assert.equal(cCost(A('', T('mill'), T('draw'))), 5);
   setCfg(DEF_CFG);
   assert.equal(cfg.addText, 1);
 });
@@ -228,8 +228,8 @@ test('旧形式の動詞「戻す」は「引く」として読む', () => {
   assert.equal(c.texts[0].v, 'draw'); assert.equal(c.texts[0].n, 2); assert.ok(c.texts[0].trig);
 });
 
-test('同じ色の場が2枚あっても攻撃カードは最低1（タダで撃ち続けるループができない）', () => {
-  const P = { field: [F(2), F(2)].map(card => ({ card, lock: null })), hand: [] };
+test('軽減の場があっても攻撃カードは最低1（タダで撃ち続けるループができない）', () => {
+  const P = { field: [F(2, { fx: 'disc' })].map(card => ({ card, lock: null })), hand: [] };
   assert.equal(costP(P, A('', R(T('bexile'))), [0]), 1);
   assert.equal(costP(P, A('', T('bexile')), [0]), 1);
 });
@@ -276,8 +276,8 @@ test('自分のターンのドローでは誘発しない（ターン開始・�
   const g = game([F(3), A('補給', T('draw')), F(1), AT('誘発削り', T('mill', 2)), AT('誘発削り', T('mill', 2))], []);
   const p1 = me(g);
   tryPlay(g, 'hand', uidOf(p1, 'hand', '青の場'));
-  p1.hand.push({ ...F(2), uid: 'pay' }); // コスト1用
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '補給')); g.pending.sel = ['pay']; confirmPick(g); // 自分の「引く」で誘発カードを引く
+  p1.hand.push({ ...F(2), uid: 'pay' }, { ...F(2), uid: 'pay2' }); // コスト2用
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '補給')); g.pending.sel = ['pay', 'pay2']; confirmPick(g); // 自分の「引く」で誘発カードを引く
   assert.equal(g.pending, null);
   endTurn(g); endTurn(g); // 3ターン目のドローでも誘発カードを引く
   assert.equal(g.pending, null);
@@ -360,16 +360,71 @@ test('山札の下から除外された誘発カードも誘発できる。使�
   assert.equal(p2.exile.at(-1).name, '撃ち返し');
 });
 
-test('同じ色の場が2枚以上なら、その色を使うカードのコスト-1（色ごと・3枚目以降は増えない）', () => {
-  const c = A('', T('mill', 3)), two = A('', T('mill', 2), T('gexile', 2));
-  const P = fs => ({ field: fs.map(card => ({ card, lock: null })) });
-  assert.equal(costP(P([F(1)]), c, [0]), 2);
-  assert.equal(costP(P([F(1), F(1)]), c, [0]), 1);
-  assert.equal(costP(P([F(1), F(1), F(1)]), c, [0]), 1);
-  assert.equal(costP(P([F(1), F(3, { adds: [1] })]), c, [0]), 1); // 色を足した場も数える
-  assert.equal(costP(P([F(1), F(1), F(2), F(2)]), two, [0, 1]), 1); // 赤と紫で-2（3→1）
-  const locked = P([F(1), F(1)]); locked.field[1].lock = { until: 99 };
-  assert.equal(costP(locked, c, [0]), 2); // 止められた場は数えない
+const PF = (...fs) => ({ field: fs.map(card => ({ card, lock: null })) });
+test('軽減の場があれば、その色を使うカードのコスト-1（色ごと・重ならない）', () => {
+  const c = A('', T('mill', 3)), two = A('', T('mill', 2), T('gexile', 2)), D = (k, o) => F(k, { fx: 'disc', ...o });
+  assert.equal(costP(PF(F(1), F(1)), c, [0]), 2); // ノーマルは何枚あっても軽減なし
+  assert.equal(costP(PF(D(1)), c, [0]), 1);
+  assert.equal(costP(PF(D(1), D(1)), A('', T('mill', 4)), [0]), 2); // 2枚あっても-1（3→2）
+  assert.equal(costP(PF(F(1), D(3, { adds: [1] })), c, [0]), 2); // 軽減は基本の色（青）だけ
+  assert.equal(costP(PF(D(1), D(2)), two, [0, 1]), 1); // 赤と紫で-2（3→1）
+  const locked = PF(D(1)); locked.field[0].lock = { exp: 99 };
+  assert.equal(costP(locked, c, [0]), 2); // 止められた場は働かない
+});
+
+test('場の効果はどちらか1つで+1。名前に付き、以前のデッキの場はノーマルになる', () => {
+  assert.equal(cCost(F(1)), 0);
+  assert.equal(cCost(F(1, { fx: 'disc' })), 1);
+  assert.equal(cCost(F(1, { fx: 'abil', adds: [3] })), 2);
+  assert.equal(autoName(F(2, { fx: 'disc' })), '軽減の紫の場');
+  assert.equal(autoName(F(2, { fx: 'abil', resist: true })), '能力の堅牢な紫の場');
+  assert.equal('fx' in normalizeCard({ type: 'field', color: 1 }), false);
+  assert.equal('fx' in normalizeCard({ type: 'field', color: 1, fx: 'constructor' }), false);
+  assert.equal('fx' in normalizeCard({ type: 'atk', fx: 'disc', texts: [T('mill')] }), false);
+});
+
+// 能力の場を置いてから、相手のターンを挟んで自分のターンを始める
+function abilScene(fields, setup = () => {}) {
+  const g = createGame([1, 2].map(k => ({ deckName: 'D' + k, cards: Array.from({ length: 20 }, () => F(1)), ctl: 'human' })), { first: 0, rng: () => 0.5 });
+  const [p1, p2] = g.ps; p1.field = fields.map((card, i) => ({ card: { ...card, uid: 'f' + i }, lock: null }));
+  endTurn(g); setup(g, p1, p2); const at = { d1: p1.deck.length, h1: p1.hand.length, d2: p2.deck.length, g2: p2.grave.length, x2: p2.exile.length };
+  endTurn(g); return { g, p1, p2, at };
+}
+const AB = k => F(k, { fx: 'abil' });
+test('赤の能力：自分のターン開始時に相手の山札を1枚削る（2枚置いても1回分）', () => {
+  const { p1, p2, at } = abilScene([AB(1), AB(1)]);
+  assert.equal(p2.deck.length, at.d2 - 1); assert.equal(p2.grave.length, 1);
+  assert.equal(p1.deck.length, at.d1 - 1); // 自分のドローはいつもどおり
+});
+test('紫の能力：相手の墓地の一番古い1枚を除外。空なら山札の下から1枚', () => {
+  const a = abilScene([AB(2)], (g, p1, p2) => { p2.grave.push({ ...A('古い', T('mill')), uid: 'o1' }, { ...A('新しい', T('mill')), uid: 'o2' }); });
+  assert.deepEqual(a.p2.grave.map(c => c.name), ['新しい']); assert.equal(a.p2.deck.length, a.at.d2);
+  const b = abilScene([AB(2)]);
+  assert.equal(b.p2.deck.length, b.at.d2 - 1); assert.equal(b.p2.exile.length, 1);
+});
+test('青の能力：1枚多く引く。引いて山札が0枚になれば負け', () => {
+  const { p1, at } = abilScene([AB(3)]);
+  assert.equal(p1.hand.length, at.h1 + 2); assert.equal(p1.deck.length, at.d1 - 2);
+  assert.equal(abilScene([AB(3)], (g, p) => { p.deck.length = 2; }).g.winner, 1);
+});
+test('止められた場の能力は働かない', () => {
+  const { p2, at } = abilScene([AB(1)], (g, p1) => { p1.field[0].lock = { exp: 99 }; });
+  assert.equal(p2.deck.length, at.d2);
+});
+test('能力で山札から離れたカードは誘発でき、そのあと残りの開始処理（紫・ドロー）が続く', () => {
+  const { g, p1, p2, at } = abilScene([AB(1), AB(2)], (g, p1, p2) => {
+    p2.field.push({ card: F(1), lock: null }); p2.deck.unshift({ ...AT('撃ち返し', T('mill', 2)), uid: 'tr' });
+  });
+  assert.equal(g.pending.kind, 'trigger'); assert.equal(p1.hand.length, at.h1); // まだ引いていない
+  fire(g);
+  assert.equal(g.pending, null); assert.equal(g.res, null);
+  assert.equal(p1.deck.length, at.d1 - 2 - 1); assert.equal(p1.hand.length, at.h1 + 1); // 撃ち返しで2枚、ドロー1枚
+  assert.equal(p2.grave.length, 0); // 誘発のコストに払った1枚を、紫の能力が除外
+  assert.equal(g.cur, 0);
+});
+test('赤の能力で相手の山札が0枚になれば、引く前に勝ち', () => {
+  const { g } = abilScene([AB(1)], (g, p1, p2) => { p2.deck.length = 1; p1.deck.length = 1; });
+  assert.equal(g.winner, 0);
 });
 
 test('捨てさせるは赤紫、除外させるは紫青', () => {
