@@ -33,7 +33,9 @@ const SMALL = matchMedia('(max-width:760px),(max-height:480px)');
 const small = () => SMALL.matches;
 // 横画面の並び（body.land）：端末が横向きのときと、縦のまま盤面を90度回しているとき（body.rot90。全画面や向きの固定ができない iPhone 用）
 const LOW = matchMedia('(max-height:480px)'), PORTRAIT = matchMedia('(orientation:portrait)');
-const turned = () => !!S.turn && small() && PORTRAIT.matches && S.view === 'play' && !!G;
+const turned = () => !!S.turn && small() && PORTRAIT.matches;
+// スマホの横画面のデッキ編集は2列（左に一覧、右に編集・確認・ルール）。チュートリアルは説明で幅を使うので1画面ずつ
+const two = () => small() && (LOW.matches || turned()) && !S.tut;
 // 全画面＋横向き。できる端末では本物の全画面と向きの固定を使い、できなければ盤面を回す
 async function toggleFull() {
   const el = document.documentElement, FULL_TIP = 'cardforge-full-tip';
@@ -228,7 +230,7 @@ function headerH(){
  if(!small())return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav>${controls()}${tab('edit','▤','デッキ編集')}${tab('play','⚔','対戦')}<button type="button" data-a="rules"${S.view==='edit'?` class="${S.dock?'current':''}" aria-pressed="${S.dock}"`:''}>☰ ルール</button>${tut}${theme}</button></nav></header>`;
  // スマホ：対戦中はターンの表示と操作もここに並べ、設定は☰にまとめる
  const inplay=S.view==='play'&&G;
- return`<header><nav>${tab('edit','▤','デッキ編集')}${tab('play','⚔','対戦')}${tut}</nav>${inplay?`${turnH()}<div class="tools"><button type="button" class="${S.turn||document.fullscreenElement?'current':''}" data-a="full" aria-label="全画面・横向き">⛶</button><button type="button" data-a="slog">ログ</button><button type="button" data-a="undo" aria-label="元に戻す"${hist.length?'':' disabled'}>↶</button></div>`:''}<button type="button" class="menubtn" data-a="menu" aria-expanded="${!!S.menu}" aria-label="メニュー">☰</button>${S.menu?`<div class="menu"><button type="button" data-a="rules">ルールを見る</button>${inplay?'<button type="button" data-a="openM" data-v="setup">対戦設定</button>':''}<b>表示とサウンド</b>${controls().replace('<input','<label>BGM 音量<input')+'</label>'}${theme}　明るさを切り替え</button>${inplay?viewOpts():''}</div>`:''}</header>`;
+ return`<header><nav>${tab('edit','▤','デッキ編集')}${tab('play','⚔','対戦')}${tut}</nav>${inplay?turnH():''}<div class="tools"><button type="button" class="${S.turn||document.fullscreenElement?'current':''}" data-a="full" aria-label="全画面・横向き">⛶</button>${inplay?`<button type="button" data-a="slog">ログ</button><button type="button" data-a="undo" aria-label="元に戻す"${hist.length?'':' disabled'}>↶</button>`:''}</div><button type="button" class="menubtn" data-a="menu" aria-expanded="${!!S.menu}" aria-label="メニュー">☰</button>${S.menu?`<div class="menu"><button type="button" data-a="rules">ルールを見る</button>${inplay?'<button type="button" data-a="openM" data-v="setup">対戦設定</button>':''}<b>表示とサウンド</b>${controls().replace('<input','<label>BGM 音量<input')+'</label>'}${theme}　明るさを切り替え</button>${inplay?viewOpts():''}</div>`:''}</header>`;
 }
 const turnH=()=>{const over=G.winner!=null;return`<div class="turn"><strong>${pad(G.turn)}</strong><div><div class="subtitle">TURN</div><b>${over?(G.winner<0?'引き分け':`PLAYER ${G.winner+1} の勝ち`):isBot(G.cur)?`P${G.cur+1}（BOT）のターン`:`P${G.cur+1} のターン`}</b></div></div>`};
 const endH=()=>`<button type="button" class="primary" data-a="end"${G.winner!=null||G.pending||G.res||isBot(G.cur)?' disabled':''}>ターンエンド</button>`;
@@ -352,9 +354,9 @@ function commonModalH(){
 const PH={0:'1〜2　初期手札',2:'3〜7　序盤',7:'8〜14　中盤',14:'15〜20　終盤'};
 // スマホの編集は「一覧・編集・確認」を1画面ずつ出す（S.page）。並べ替えは「移動」→行き先をタップ（S.move に元の位置）
 function touchbarH(dk,c){
- const p=S.page,moving=S.move!=null,b=(v,l)=>`<button type="button" data-a="page" data-v="${v}" class="${p===v&&!moving?'current':''}"${v!=='list'&&!c?' disabled':''}>${l}</button>`;
+ const w=two(),p=w&&S.page==='list'?'edit':S.page,moving=S.move!=null,b=(v,l)=>`<button type="button" data-a="page" data-v="${v}" class="${p===v&&!moving?'current':''}"${v!=='list'&&!c?' disabled':''}>${l}</button>`;
  if(moving)return`<div class="touchbar"><b>${S.move+1}枚目「${esc(dk.cards[S.move]?.name||'')}」の移動先をタップ</b><div><button type="button" data-a="moveX">中止</button></div></div>`;
- return`<div class="touchbar"><b>${p==='list'||!c?`${esc(dk.name)}　${dk.cards.length} / ${DECK_SIZE}枚`:`${pad(S.sel+1)}　${esc(c.name)}　コスト${cCost(c)}`}</b><div>${b('list','一覧')}${b('edit','編集')}${b('preview','確認')}${b('rules','ルール')}${c&&!isTpl(dk.id)?'<button type="button" data-a="move">移動</button>':''}<button type="button" class="primary" data-a="useDeck">対戦</button></div></div>`;
+ return`<div class="touchbar"><b>${p==='list'||!c?`${esc(dk.name)}　${dk.cards.length} / ${DECK_SIZE}枚`:`${pad(S.sel+1)}　${esc(c.name)}　コスト${cCost(c)}`}</b><div>${w?'':b('list','一覧')}${b('edit','編集')}${b('preview','確認')}${b('rules','ルール')}${c&&!isTpl(dk.id)?'<button type="button" data-a="move">移動</button>':''}<button type="button" class="primary" data-a="useDeck">対戦</button></div></div>`;
 }
 function editH(){
  const dk=edDeck(),D=dk.cards,ro=isTpl(dk.id),c=D[S.sel],nF=D.filter(x=>x.type==='field').length;
@@ -368,7 +370,7 @@ function editH(){
    slots+=`<div class="slot${on?' sel':''}"${ro||small()?'':` draggable="true" data-drag="${i}"`} data-a="sel" data-i="${i}" role="button" tabindex="0"${i>=20?' style="border-color:var(--red)"':''}><small>${ro||small()?'':'⠿ '}${pad(i+1)}</small>${orbs(cardColors(x))}<span class="slotbody"><span class="name">${esc(x.name)}</span><small>${x.type==='field'?'場':''}${k?(x.type==='field'?'・':'')+'コスト'+k:''}</small></span>${on&&!ro&&S.move==null?`<span class="updown"><button type="button" data-a="up" data-i="${i}" aria-label="上へ"${i?'':' disabled'}>↑</button><button type="button" data-a="down" data-i="${i}" aria-label="下へ"${i<D.length-1?'':' disabled'}>↓</button></span>`:''}</div>`;
   }else if(!ro)slots+=`<div class="slot" style="cursor:default;opacity:.75"><small>&nbsp; ${pad(i+1)}</small><span class="name subtitle">空きスロット</span><button type="button" data-a="addF" style="padding:3px 8px;font-size:12px">＋場</button><button type="button" data-a="addA" style="padding:3px 8px;font-size:12px">＋攻撃</button></div>`;
  }
- if(small()&&S.move!=null)return touchbarH(dk,c)+`<div class="builder"><section class="pane" data-p="list"><div class="slots">${slots}</div></section></div>`;
+ if(small()&&!two()&&S.move!=null)return touchbarH(dk,c)+`<div class="builder"><section class="pane" data-p="list"><div class="slots">${slots}</div></section></div>`;
  const track=`<section class="pane" data-p="list"><h2>デッキトラック</h2>
  <label class="subtitle" for="ed-deck">編集するデッキ</label><select id="ed-deck" data-f="editDeck" class="nameinput">${deckOpts(dk.id)}</select>
  ${ro?`<p class="subtitle">${isShared(dk.id)?'受け取ったデッキ':'テンプレート：'+esc(dk.desc)}。このデッキは編集できません。</p><button type="button" class="primary" data-a="copyDeck">コピーしてマイデッキにする</button>`:`<div class="flex" style="margin-top:8px;flex-wrap:nowrap"><input id="ed-name" class="nameinput" data-f="deckName" maxlength="24" value="${esc(dk.name)}" aria-label="デッキ名"></div>
@@ -391,6 +393,7 @@ function editH(){
  }
  if(c){const k=cCost(c);prev+=`${cardH(c)}<div class="total">合計コスト<br><strong>${k}</strong><p>手札 ${k} 枚を墓地へ${c.type==='atk'&&c.texts.length>1?'（全テキスト発動時）':''}</p></div>`}
  prev+=`<button type="button" class="primary" data-a="useDeck">このデッキで対戦設定へ</button><p></p>${ro?'':'<button type="button" data-a="allAuto">全カードを自動の名前に</button><p></p>'}<button type="button" data-a="openM" data-v="share">デッキコード・Xに投稿</button><p></p><button type="button" data-a="openM" data-v="json">JSON 入出力</button></section>`;
+ if(two())return touchbarH(dk,c)+`<div class="builder two">${track}${{preview:prev,rules:rulesPane(c)}[S.page]||edit}</div>`;
  if(small())return touchbarH(dk,c)+`<div class="builder">${{list:track,edit,preview:prev,rules:rulesPane(c)}[S.page]}</div>`;
  const dock=S.dock&&!S.tut; // チュートリアルは4列を前提にしていない
  return`<div class="builder${dock?' docked':''}">${track}${edit}${prev}${dock?rulesPane(c):''}</div>`;
@@ -448,7 +451,7 @@ function act(a,d){
  case'tab':S.view=d.v;S.modal=null;break;
  case'sel':
   if(S.move!=null){if(!isTpl(dk.id)&&D[S.move]&&i!==S.move){const[x]=D.splice(S.move,1);D.splice(i,0,x)}S.move=null;S.sel=i;S.page='list';break}
-  S.sel=i;S.page='edit';break;
+  S.sel=i;if(!two()||S.page==='list')S.page='edit';break; // 2列のときは、確認やルールを開いたままカードを選べる
  case'up':if(i>0){[D[i-1],D[i]]=[D[i],D[i-1]];S.sel=i-1}break;
  case'down':if(i<D.length-1){[D[i+1],D[i]]=[D[i],D[i+1]];S.sel=i+1}break;
  case'dup':if(D[i]){D.splice(i+1,0,clone(D[i]));S.sel=i+1}break;
