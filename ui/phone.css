@@ -114,7 +114,7 @@ body:not(.inplay) header{display:flex}body:not(.inplay) nav{flex:1}body:not(.inp
 .two .pane .slot{min-height:42px;font-size:15px;padding:5px 8px;gap:7px}.two .nums{gap:6px}.two .nums button{min-width:46px;padding:4px 8px}.two .updown{gap:4px}.two .updown button{min-width:36px;padding:4px}
 .two .preview{display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);grid-template-rows:repeat(5,max-content) 1fr;gap:6px 14px;align-items:start}
 .two .preview>*{grid-column:2}.two .preview>:is(h2,p){display:none}.two .preview>.card{grid-area:1/1/7/2;height:225px;margin:0}.two .preview button{font-size:14px;padding:6px 8px}
-.two .preview .total{margin:0;padding:0;border:0}.two .preview .total br{display:none}.two .preview .total strong{font-size:28px;margin-left:8px}.two .preview .total p{margin:2px 0 0}
+.two .preview .total{margin:0;padding:0;border:0}.two .preview .total .cost-value{font-size:28px}
 .land .touchbar{display:flex;align-items:center;gap:10px;padding:4px 8px}.land .touchbar>b{flex:1;padding:0}.land .touchbar>div{flex:none}.land .touchbar button{min-height:38px;min-width:58px}
 
 /* ---- 確認画面・拡大・チュートリアル ---- */

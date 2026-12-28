@@ -391,7 +391,7 @@ function editH(){
   edit=`<section class="pane" data-p="edit"><h2>カード編集 <small class="subtitle">SLOT ${pad(S.sel+1)}</small></h2><div class="flex"><button type="button" data-a="kind" data-k="field" class="${c.type==='field'?'current':''}">場のカード</button><button type="button" data-a="kind" data-k="atk" class="${c.type==='atk'?'current':''}">攻撃カード</button></div>
   ${small()?body+nameH:nameH+body}<div class="flex" style="margin-top:16px"><button type="button" data-a="dup" data-i="${S.sel}">複製</button><button type="button" data-a="del" data-i="${S.sel}">削除</button></div></section>`;
  }
- if(c){const k=cCost(c);prev+=`${cardH(c)}<div class="total">合計コスト<br><strong>${k}</strong><p>手札 ${k} 枚を墓地へ${c.type==='atk'&&c.texts.length>1?'（全テキスト発動時）':''}</p></div>`}
+ if(c){const k=cCost(c);prev+=`${cardH(c)}<div class="total"><div><span>合計コスト</span><small>手札${k}枚を墓地へ${c.type==='atk'&&c.texts.length>1?'<br>（全テキスト発動時）':''}</small></div><strong class="cost-value">${k}</strong></div>`}
  prev+=`<button type="button" class="primary" data-a="useDeck">このデッキで対戦設定へ</button><p></p>${ro?'':'<button type="button" data-a="allAuto">全カードを自動の名前に</button><p></p>'}<button type="button" data-a="openM" data-v="share">デッキコード・Xに投稿</button><p></p><button type="button" data-a="openM" data-v="json">JSON 入出力</button></section>`;
  if(two())return touchbarH(dk,c)+`<div class="builder two">${track}${{preview:prev,rules:rulesPane(c)}[S.page]||edit}</div>`;
  if(small())return touchbarH(dk,c)+`<div class="builder">${{list:track,edit,preview:prev,rules:rulesPane(c)}[S.page]}</div>`;
