@@ -160,8 +160,6 @@ header{font-size:14px}.board .stats{--fs:1;font-size:14px}
 .card .emblem{flex:1 1 0;min-height:0;overflow:hidden;background:none;line-height:1}
 .card .effects{flex:0 1 auto;min-height:0;max-height:none;margin:0 7px;padding:4px 1px 6px;border-top:1px solid #c9b899;line-height:1.35}
 .card .tag{position:static;flex:none;align-self:flex-end;margin:auto 6px 5px}
-/* PCの盤面：ふだんは幅150pxほど。枚数が増えたら狭くなり、それでも足りなければ横に送る */
-.board .card{flex:0 1 calc(134px*var(--fs));min-width:var(--card);max-height:190px}
 /* 文字が「大」のときは、絵柄を省いて効果文に場所を回す */
 html[data-font-size=large] .card .emblem{display:none}
 
@@ -186,13 +184,33 @@ nav .font-sizemenu button[aria-pressed=true]{background:#e5c58b20;border-color:v
 .board{min-height:0;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr)}
 .board .side{container:side/size;grid-template-rows:minmax(0,1fr)}
 .board .zones{grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.board .public{grid-template-rows:minmax(0,1fr)}
-.board .stats{min-height:0}.board .card{min-height:0;container-type:size}
+.board .stats{min-height:0}
+/* カードは置き場の高さから2:3で決める。低い画面では効果文が読めるよう、幅だけは一定より狭くしない */
+.board .cards{container:cards/size;gap:8px;padding:0 3px}
+.board .card{--h:min(95cqh,200px);flex:none;height:var(--h);width:max(calc(var(--h)*2/3),calc(var(--cw,92px)*var(--fs)));min-height:0;max-height:none;container:card/size}
+.board .card.back{width:calc(var(--h)*2/3)}.board .card.back:after{font-size:min(30px,34cqh)}
+/* 中の文字と絵柄はカードの幅から決める */
+.board .cardtitle{font-size:clamp(calc(11px*var(--fs)),11cqw,18px);line-height:1.2}
+/* 絵柄は、全部入る高さがないときは枠の外の列へ送って隠す（半分だけ見えるのを防ぐ） */
+.board .emblem{font-size:24cqw;display:flex;flex-flow:column wrap;justify-content:center;align-content:flex-start;align-items:center}.board .emblem:before{content:'';flex:0 0 1px;width:100%}
+.board .effects{font-size:clamp(calc(10px*var(--fs)),9cqw,15px)}
+.board .cost{font-size:clamp(11px,10cqw,15px);min-width:1.55em;height:1.55em}
+html[data-font-size=large] .board .card{--cw:102px}html[data-font-size=large] .board .effects{margin-top:auto}
+/* BOTの裏向きの手札は低くして、その分を場・墓地と自分の手札に回す */
+.board:has(>.top.hidehand .botbadge){grid-template-rows:minmax(0,.8fr) auto minmax(0,1fr)}
+.board>.top.hidehand:has(.botbadge) .zones{grid-template-rows:minmax(0,.45fr) minmax(0,1fr)}
 @container side (max-height:330px){
 .stats{gap:4px}.stats .collabel{display:none}.identity{flex-direction:row;gap:6px;text-align:left}.stats .avatar{height:32px;border-width:2px}.stats .identity b{font-size:12px;letter-spacing:.06em}.stats .deckname{margin:0}
 .stats .life{padding:4px 0}.stats .life strong{font-size:32px}.stats .deckglyph{width:27px;height:37px;font-size:19px}.stats .life .subtitle{white-space:nowrap}.stats .resource{padding:3px 5px}.stats .resources{flex-wrap:nowrap;gap:3px}
 .zones .zone{padding:calc(6px + 14px*var(--fs)) 6px 3px}.zones .zonehead{top:2px}.zones .cards{padding:2px 3px}.zones .cardtitle{padding:3px 7px 2px}.zones .card .effects{padding:2px 1px 3px;line-height:1.25}
 }
-/* カードが低いときは絵柄を省き、名前と効果文に場所を回す */
-@container (max-height:112px){.zones .card .emblem{display:none}.zones .card .effects{margin-top:auto;padding-bottom:3px}.zones .card .tag{margin:0 5px 2px;padding:0 4px;line-height:1.2}}
-@container (max-height:80px){.zones .card .effects{border:0;padding:0 1px 2px;line-height:1.2}.zones .card .cardtitle{padding:2px 7px 1px;line-height:1.1}}
+/* カードが低いときは余白を詰めて、効果文に場所を回す */
+@container card (max-height:128px){.zones .card .effects{margin-top:auto;padding-bottom:3px}.zones .card .tag{margin:0 5px 2px;padding:0 4px;line-height:1.2}}
+@container card (max-height:80px){.zones .card .effects{border:0;padding:0 1px 2px;line-height:1.2}.zones .card .cardtitle{padding:2px 7px 1px;line-height:1.1}}
+}
+/* さらに低いPC：余白と真ん中の帯を詰めて、カードの高さに回す */
+@media(min-width:761px) and (min-height:481px) and (max-height:700px){
+.inplay .layout{padding:7px 14px}.board .actions{padding:3px 2%}.board .actions button{padding:6px 12px}
+.board .card:not(.back){--cw:112px}html[data-font-size=large] .board .card:not(.back){--cw:112px}
+.board>.top.hidehand:has(.botbadge) .zones{grid-template-rows:minmax(0,.36fr) minmax(0,1fr)}
 }
