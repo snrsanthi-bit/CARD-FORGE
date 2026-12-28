@@ -78,7 +78,7 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .land .zone{padding-top:22px}.land .zonehead{top:3px}.land .side .hand .cardtitle{font-size:13px}.land .side .hand .emblem{font-size:28px}
 .land .showlog .logpanel{left:auto;top:46px;width:min(420px,60%);height:calc(100% - 52px)}
 .rot90{overflow:hidden}
-.rot90.inplay #root{position:fixed;top:0;left:100dvw;width:100dvh;height:100dvw;transform:rotate(90deg);transform-origin:0 0}
+.rot90 #root{position:fixed;top:0;left:100dvw;width:100dvh;height:100dvw;transform:rotate(90deg);transform-origin:0 0}
 .rot90 .clubFx{rotate:90deg}.rot90 .menu{max-height:calc(100dvw - 50px)}
 /* 横幅が狭い横画面（小さいスマホを回したとき）は、メニューを記号だけに */
 @media(max-width:760px) and (max-height:480px),(max-width:480px) and (max-height:760px){.land.inplay nav .tx{display:none}.land.inplay nav button{min-width:38px;padding:4px 8px;font-size:16px}}
@@ -107,6 +107,14 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .pane label{display:flex;align-items:center;gap:10px;min-height:44px}.pane [type=checkbox]{width:22px;height:22px;flex:none}
 .preview .card{max-width:240px;margin:auto}.zoom .preview .card{max-width:none}
 body:not(.inplay) .layout{overflow:auto}
+body:not(.inplay) header{display:flex}body:not(.inplay) nav{flex:1}body:not(.inplay) .tools{padding:0}
+/* 横画面は2列：左に一覧、右に編集・確認・ルール */
+.builder.two{display:grid;grid-template-columns:minmax(0,41fr) minmax(0,59fr);gap:6px;padding:5px}
+.two .pane{padding:8px 10px}.two :is([data-p=list],[data-p=edit]) h2{display:none}.two .group{margin:4px 0 0}.two .slots{gap:4px;grid-template-columns:minmax(0,1fr)}.two .slotbody{min-width:0}
+.two .pane .slot{min-height:42px;font-size:15px;padding:5px 8px;gap:7px}.two .nums{gap:6px}.two .nums button{min-width:46px;padding:4px 8px}.two .updown{gap:4px}.two .updown button{min-width:36px;padding:4px}
+.two .preview{display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);grid-template-rows:repeat(5,max-content) 1fr;gap:6px 14px;align-items:start}
+.two .preview>*{grid-column:2}.two .preview>:is(h2,p){display:none}.two .preview>.card{grid-area:1/1/7/2;height:225px;margin:0}.two .preview button{font-size:14px;padding:6px 8px}
+.two .preview .total{margin:0;padding:0;border:0}.two .preview .total .cost-value{font-size:28px}
 .land .touchbar{display:flex;align-items:center;gap:10px;padding:4px 8px}.land .touchbar>b{flex:1;padding:0}.land .touchbar>div{flex:none}.land .touchbar button{min-height:38px;min-width:58px}
 
 /* ---- 確認画面・拡大・チュートリアル ---- */
