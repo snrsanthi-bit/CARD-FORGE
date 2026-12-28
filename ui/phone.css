@@ -1,6 +1,8 @@
 /* スマホの見た目（index.html の media と ui/main.js の SMALL を揃えること）
    縦：上に相手、下に自分。横（body.land）：左に相手、右に自分。body.rot90 は縦のまま盤面を90度回した状態 */
 :root{--gold:#f2ce89}
+/* 上の列・操作の帯・盤面は、明るいテーマでも暗いままなので、中の文字とボタンも暗いテーマの色にする */
+.light :is(header,.touchbar,.side){--gold:#f2ce89;--panel:#292321;--line:#514237;--ink:#f7edd9;--dim:#c1afa0}
 #root{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 main{flex:1;min-height:0;display:flex;flex-direction:column}
 button{touch-action:manipulation}
@@ -14,10 +16,10 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .tools{grid-row:2;grid-column:1/3;justify-self:end;display:flex;gap:5px;padding-bottom:4px}.turn{padding-bottom:4px}
 .tools button{min-height:38px;min-width:42px;border-color:#7d6240}.tools button.current{border-color:var(--gold);color:var(--gold)}
 .menu{position:absolute;right:4px;top:46px;z-index:15;width:min(290px,94vw);display:grid;gap:7px;padding:12px;max-height:calc(100dvh - 56px);overflow:auto;overscroll-behavior:contain;background:linear-gradient(125deg,#291e19,#151212);border:1px solid #ab8751;border-top:3px double #dab777;box-shadow:0 8px 28px #000a}
-.menu b{font:600 14px var(--serif);margin-top:3px}
-.menu button,.menu label{display:flex;align-items:center;justify-content:space-between;gap:10px;font:15px sans-serif;min-height:44px;padding:8px 12px;color:#f4e7d4;border:1px solid #695442;background:#ffffff06;border-radius:3px}
+.menu b{font:600 calc(14px*var(--fs)) var(--serif);margin-top:3px}
+.menu button,.menu label{display:flex;align-items:center;justify-content:space-between;gap:10px;font:calc(15px*var(--fs)) sans-serif;min-height:44px;padding:8px 12px;color:#f4e7d4;border:1px solid #695442;background:#ffffff06;border-radius:3px}
 .menu button[aria-pressed=true]{box-shadow:inset 3px 0 #e6c07a}
-.menu label:has([type=checkbox]){justify-content:flex-start}.menu [type=checkbox]{width:20px;height:20px}.menu [type=range]{width:135px!important;min-height:30px}
+.menu label:has([type=checkbox]){justify-content:flex-start}.menu [type=checkbox]{width:20px;height:20px}.fontrow{display:flex;align-items:center;gap:5px;font-size:15px;color:#f4e7d4}.fontrow span{margin-right:auto;padding-left:12px}.menu .fontrow button{padding:4px 0;min-width:44px;justify-content:center;font-size:14px}.menu label{white-space:nowrap}.menu [type=range]{min-width:0;flex:0 1 135px;width:135px!important;min-height:30px}
 
 /* ---- 対戦 ---- */
 .layout{flex:1;min-height:0;height:auto;display:block;padding:6px;background:#100e0e}
@@ -35,8 +37,8 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .public{gap:5px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .hidehand .hand{display:none}.hidehand .zones{grid-template-rows:minmax(0,1fr)}
 .zone,.light .zone{padding:25px 5px 4px;border-color:#ba945a88;background:#15060942}
-.zonehead,.light .zonehead{top:4px;font:600 13px var(--serif);letter-spacing:0;color:#f0d6a8}.zonehead i{display:none}
-.zonehead button{min-height:24px;padding:0 9px!important;font:600 12px var(--serif)!important;margin-top:-2px;background:#211611;color:#ffedce}
+.zonehead,.light .zonehead{top:4px;font:600 calc(13px*var(--fs)) var(--serif);letter-spacing:0;color:#f0d6a8}.zonehead i{display:none}
+.zonehead button{min-height:24px;padding:0 9px!important;font:600 calc(12px*var(--fs)) var(--serif)!important;margin-top:-2px;background:#211611;color:#ffedce}
 /* 自動で重なる手札・場・墓地：包み(.fan)だけが縮み、中のカードは元の幅のまま。最後の1枚は縮めない */
 .side .cards{--w:72px;gap:0;padding:2px 3px;justify-content:safe center;align-items:center;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain}
 .side .hand .cards{--w:86px;overflow:visible}
@@ -45,22 +47,22 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .side .card,.light .side .card{flex:0 0 var(--w);width:var(--w);height:100%;max-height:calc(var(--w)*1.42);min-height:0;background:radial-gradient(ellipse,#fffdf3,#f1deba);box-shadow:0 3px 7px #100407aa,inset 0 0 0 3px #fff4d9,inset 0 0 0 4px #b49258}
 .side .card .effects{display:none}
 /* 重なっても左端だけで分かるように、コストを左上、名前をその下に置く */
-.side .cardtitle{flex-direction:column-reverse;justify-content:flex-end;align-items:flex-start;gap:2px;font:800 12px/1.16 var(--serif);padding:5px 6px 0 7px;width:100%}
+.side .cardtitle{flex-direction:column-reverse;justify-content:flex-end;align-items:flex-start;gap:2px;font:800 calc(12px*var(--fs))/1.16 var(--serif);padding:5px 6px 0 7px;width:100%}
 .side .cardtitle span:first-child{overflow-wrap:anywhere;max-height:3.5em}
-.side .hand .cardtitle{font-size:14px}
+.side .hand .cardtitle{font-size:calc(14px*var(--fs))}
 .side .cost{min-width:18px;height:18px;font-size:12px}
 .side .emblem{flex:1 1 0;min-height:0;font-size:24px;background:none;overflow:hidden}.side .hand .emblem{font-size:34px}
-.side .tag{bottom:4px;right:5px;font-size:9px;padding:1px 3px}
+.side .tag{bottom:4px;right:5px;font-size:calc(9px*var(--fs));padding:1px 3px}
 .card.playable,.card.playable:hover{transform:none;outline:0}
 .side .card.playable{border:2px solid #fff1b6;box-shadow:0 0 11px #ffbf54,inset 0 0 0 2px #c68e41}
 .fan:has(.tut-hl){position:relative;z-index:2} /* 案内中のカードは、隣に隠れないよう手前に出す */
 .side .fan .card.unpay{opacity:1;filter:brightness(.55) saturate(.6)} /* 重なるので、半透明にすると下の文字が透ける */
 /* カードが低いときは、コストと名前を詰めて、名前が途中で切れないようにする */
 .side .card{container-type:size}
-@container (max-height:78px){.side .cardtitle{gap:0;padding-top:4px;font-size:11px;line-height:1.08}.side .cost{min-width:15px;height:15px;font-size:10px}.side .emblem{font-size:18px}}
+@container (max-height:78px){.side .cardtitle{gap:0;padding-top:4px;font-size:calc(11px*var(--fs));line-height:1.08}.side .cost{min-width:15px;height:15px;font-size:10px}.side .emblem{font-size:18px}}
 @container (max-height:62px){.side .emblem{visibility:hidden}}
 .side .hand{padding:0;background:none;border:0;overflow:visible}.side .hand .zonehead{display:none}.side .hand .cards{padding:8px 14px 4px}
-.side>[data-a=end]{justify-self:end;width:46%;min-height:48px;font:800 18px var(--serif);white-space:nowrap;padding:4px 6px;border:4px double #826032;background:linear-gradient(125deg,#c08a37,#ffedac,#dda649);box-shadow:0 4px 8px #110604;letter-spacing:.03em}
+.side>[data-a=end]{justify-self:end;width:46%;min-height:48px;font:800 min(calc(18px*var(--fs)),5.4vw) var(--serif);white-space:nowrap;padding:4px 6px;border:4px double #826032;background:linear-gradient(125deg,#c08a37,#ffedac,#dda649);box-shadow:0 4px 8px #110604;letter-spacing:.03em}
 .logpanel{display:none}
 .showlog .logpanel{display:flex;position:fixed;z-index:15;left:6px;right:6px;top:50px;height:62%;box-shadow:0 20px 60px #000}
 .logpanel .legend{display:none}.logtitle{padding:8px 12px}.logtitle button{min-width:44px;min-height:40px}
@@ -75,7 +77,7 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .land .side .cards{--w:66px}.land .side .hand .cards{--w:80px;padding:7px 18px 3px 14px}
 .land .side .hand{margin-right:39%}
 .land .side>[data-a=end]{position:absolute;right:12px;bottom:12px;width:34%;min-height:44px;height:16%;padding:2px;letter-spacing:0;font-size:clamp(14px,2.2vw,22px)}
-.land .zone{padding-top:22px}.land .zonehead{top:3px}.land .side .hand .cardtitle{font-size:13px}.land .side .hand .emblem{font-size:28px}
+.land .zone{padding-top:22px}.land .zonehead{top:3px}.land .side .hand .cardtitle{font-size:calc(13px*var(--fs))}.land .side .hand .emblem{font-size:28px}
 .land .showlog .logpanel{left:auto;top:46px;width:min(420px,60%);height:calc(100% - 52px)}
 .rot90{overflow:hidden}
 .rot90 #root{position:fixed;top:0;left:100dvw;width:100dvh;height:100dvw;transform:rotate(90deg);transform-origin:0 0}
@@ -91,19 +93,19 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 
 /* ---- デッキ編集（一覧・編集・確認を1画面ずつ） ---- */
 .touchbar{flex:none;padding:6px 8px;color:#ffe8bd;background:linear-gradient(90deg,#551928,#2a1216)}
-.touchbar>b{display:block;font:600 14px var(--serif);padding:0 2px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.touchbar>div{display:flex;gap:4px}.touchbar button{flex:1 1 auto;min-height:44px;padding:4px 3px;font-size:14px;white-space:nowrap}
+.touchbar>b{display:block;font:600 calc(14px*var(--fs)) var(--serif);padding:0 2px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.touchbar>div{display:flex;gap:4px}.touchbar button{flex:1 1 auto;min-height:44px;padding:4px 3px;font-size:calc(14px*var(--fs));white-space:nowrap}
 .touchbar button.current{background:#3a2c20}
 .builder{flex:1;min-height:0;height:auto;display:block;padding:6px}
 .builder .pane{height:100%;overflow-y:auto;overscroll-behavior:contain;padding:10px 12px}
-.pane h2{font-size:16px;margin-bottom:8px}
-.rulespane h2{position:static;margin:0 0 8px;padding:0}.rulespane .rules{font-size:14px}
-.pane button,.pane select,.pane .nameinput{min-height:44px;font-size:15px}.pane .nameinput{font-size:16px}
-.pane .slot{min-height:46px;font-size:16px;cursor:pointer;padding:8px 10px}.slots{gap:6px}
+.pane h2{font-size:calc(16px*var(--fs));margin-bottom:8px}
+.rulespane h2{position:static;margin:0 0 8px;padding:0}.rulespane .rules{font-size:calc(14px*var(--fs))}
+.pane button,.pane select,.pane .nameinput{min-height:44px;font-size:calc(15px*var(--fs))}.pane .nameinput{font-size:calc(16px*var(--fs))}
+.pane .slot{min-height:46px;font-size:calc(16px*var(--fs));cursor:pointer;padding:8px 10px}.slots{gap:6px}
 .updown{flex-direction:row;gap:6px}.updown button{min-width:44px;min-height:40px!important}
 .block{padding:10px;margin:10px 0}.pane .blockhead button{min-height:36px;min-width:40px}
-.chips{gap:8px}.pane .chips button{padding:6px 13px;font-size:15px}
-.nums{flex-wrap:wrap}.nums button{min-width:56px}.nums button.current{background:#3a362d}
+.chips{gap:8px}.pane .chips button{padding:6px 13px;font-size:calc(15px*var(--fs))}
+.nums{flex-wrap:wrap}.nums button{min-width:56px}.nums button.current{background:#3a362d}.light .nums button.current{background:#faedcc}
 .pane label{display:flex;align-items:center;gap:10px;min-height:44px}.pane [type=checkbox]{width:22px;height:22px;flex:none}
 .preview .card{max-width:240px;margin:auto}.zoom .preview .card{max-width:none}
 body:not(.inplay) .layout{overflow:auto}
@@ -111,26 +113,28 @@ body:not(.inplay) header{display:flex}body:not(.inplay) nav{flex:1}body:not(.inp
 /* 横画面は2列：左に一覧、右に編集・確認・ルール */
 .builder.two{display:grid;grid-template-columns:minmax(0,41fr) minmax(0,59fr);gap:6px;padding:5px}
 .two .pane{padding:8px 10px}.two :is([data-p=list],[data-p=edit]) h2{display:none}.two .group{margin:4px 0 0}.two .slots{gap:4px;grid-template-columns:minmax(0,1fr)}.two .slotbody{min-width:0}
-.two .pane .slot{min-height:42px;font-size:15px;padding:5px 8px;gap:7px}.two .nums{gap:6px}.two .nums button{min-width:46px;padding:4px 8px}.two .updown{gap:4px}.two .updown button{min-width:36px;padding:4px}
+.two .pane .slot{min-height:42px;font-size:calc(15px*var(--fs));padding:5px 8px;gap:7px}.two .nums{gap:6px}.two .nums button{min-width:46px;padding:4px 8px}.two .updown{gap:4px}.two .updown button{min-width:36px;padding:4px}
 .two .preview{display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);grid-template-rows:repeat(5,max-content) 1fr;gap:6px 14px;align-items:start}
-.two .preview>*{grid-column:2}.two .preview>:is(h2,p){display:none}.two .preview>.card{grid-area:1/1/7/2;height:225px;margin:0}.two .preview button{font-size:14px;padding:6px 8px}
+.two .preview>*{grid-column:2}.two .preview>:is(h2,p){display:none}.two .preview>.card{grid-area:1/1/7/2;height:225px;margin:0}.two .preview button{font-size:calc(14px*var(--fs));padding:6px 8px}
 .two .preview .total{margin:0;padding:0;border:0}.two .preview .total .cost-value{font-size:28px}
 .land .touchbar{display:flex;align-items:center;gap:10px;padding:4px 8px}.land .touchbar>b{flex:1;padding:0}.land .touchbar>div{flex:none}.land .touchbar button{min-height:38px;min-width:58px}
 
 /* ---- 確認画面・拡大・チュートリアル ---- */
 .modalback{padding:10px}.modal{padding:16px;max-height:100%}.modalfoot{margin-top:12px;gap:8px}.modalfoot button{min-height:44px}
 .modal:has(.rules) .modalfoot{bottom:-16px;margin:0 -16px -16px;padding:10px 16px}.rules{columns:1}
-.modal>.cards{height:178px}.modal>.cards .card{flex-basis:124px;max-height:none}.modal>.cards .effects{max-height:92px;font-size:11px}
+.modal>.cards{height:178px}.modal>.cards .card{flex-basis:124px;max-height:none}.modal>.cards .effects{max-height:calc(92px*var(--fs));font-size:calc(11px*var(--fs))}
 .zoom .preview .card{height:min(290px,56dvh)}
 .coach{left:8px;right:8px;bottom:8px;width:auto;padding:8px 12px}.coach.left{left:8px;right:8px}
-.coach.up{bottom:auto;top:48px}.coach p{font-size:12.5px;line-height:1.5;margin-bottom:6px}.coach h3{font-size:15px;margin:2px 0 3px}.coachhead button{min-height:32px;white-space:nowrap;flex:none}
+.coach.up{bottom:auto;top:48px}.coach p{font-size:calc(12.5px*var(--fs));line-height:1.5;margin-bottom:6px}.coach h3{font-size:calc(15px*var(--fs));margin:2px 0 3px}.coachhead button{min-height:32px;white-space:nowrap;flex:none}
 #root:has(.coach) .modalback{place-items:start center}
 /* 縦：確認画面を説明の上に収め、押すボタンはいつも見えるようにする（--coach は説明の高さ） */
 body:not(.land) #root:has(.coach) .modal{max-height:calc(100dvh - var(--coach,190px) - 28px)}
 body:not(.land) #root:has(.coach) .modal>.modalfoot{position:sticky;bottom:-16px;margin:8px -16px -16px;padding:8px 16px;background:var(--p);z-index:3}
 .land .coach,.land .coach.left,.land .coach.up{left:8px;right:auto;top:auto;bottom:8px;width:min(330px,42%)}
 .land:not(.inplay) .coach,.land:not(.inplay) .coach.left{left:auto;right:8px}.land:not(.inplay) #root:has(.coach) .builder{padding-right:calc(min(330px,42%) + 14px)}
-.land .modal{padding:12px 14px}.land .modal h2{font-size:16px;margin-bottom:8px}.land .modal>.cards{height:150px}
+.land .modal{padding:12px 14px}.land .modal h2{font-size:calc(16px*var(--fs));margin-bottom:8px}.land .modal>.cards{height:150px}
 .land .modal>.modalfoot{position:sticky;bottom:-12px;margin:8px -14px -12px;padding:8px 14px;background:var(--p);z-index:3}
 .land #root:has(.coach) .modalback{place-items:center end}.land #root:has(.coach) .modal{width:min(440px,54%)}
 .land .zoom .preview .card{height:200px}
+/* 低い横画面では、説明が盤面の数字を隠さない大きさまでにする */
+.land .coach p{font-size:min(calc(12.5px*var(--fs)),4.3vmin)}

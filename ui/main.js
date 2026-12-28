@@ -36,6 +36,11 @@ const LOW = matchMedia('(max-height:480px)'), PORTRAIT = matchMedia('(orientatio
 const turned = () => !!S.turn && small() && PORTRAIT.matches;
 // スマホの横画面のデッキ編集は2列（左に一覧、右に編集・確認・ルール）。チュートリアルは説明で幅を使うので1画面ずつ
 const two = () => small() && (LOW.matches || turned()) && !S.tut;
+// 文字の大きさ。CSSの --fs に倍率を渡すだけで、枠や余白は変えない
+const FONT = [['小', 1], ['中', 1.12], ['大', 1.25], ['特大', 1.4]], FONT_KEY = 'cardforge-font';
+let font = 1; try { font = Math.max(0, Math.min(FONT.length - 1, +(localStorage.getItem(FONT_KEY) ?? 1))) || 0; } catch (e) {}
+function setFont(i) { font = i; document.documentElement.style.setProperty('--fs', FONT[i][1]); try { localStorage.setItem(FONT_KEY, i); } catch (e) {} }
+document.documentElement.style.setProperty('--fs', FONT[font][1]);
 // 全画面＋横向き。できる端末では本物の全画面と向きの固定を使い、できなければ盤面を回す
 async function toggleFull() {
   const el = document.documentElement, FULL_TIP = 'cardforge-full-tip';
@@ -227,10 +232,10 @@ function tutAfterRender() {
 function headerH(){
  const tab=(v,ic,l)=>`<button type="button" data-a="tab" data-v="${v}" aria-label="${l}" class="${S.view===v?'current':''}">${ic}<span class="tx"> ${small()?l.replace('デッキ',''):l}</span></button>`;
  const theme='<button type="button" data-a="theme" aria-label="明るさを切り替え" title="明るさを切り替え">◐',tut='<button type="button" data-a="tutStart" aria-label="遊び方">？<span class="tx"> 遊び方</span></button>';
- if(!small())return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav>${controls()}${tab('edit','▤','デッキ編集')}${tab('play','⚔','対戦')}<button type="button" data-a="rules"${S.view==='edit'?` class="${S.dock?'current':''}" aria-pressed="${S.dock}"`:''}>☰ ルール</button>${tut}${theme}</button></nav></header>`;
+ if(!small())return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav>${controls()}${tab('edit','▤','デッキ編集')}${tab('play','⚔','対戦')}<button type="button" data-a="rules"${S.view==='edit'?` class="${S.dock?'current':''}" aria-pressed="${S.dock}"`:''}>☰ ルール</button>${tut}<button type="button" data-a="font" data-i="${(font+1)%FONT.length}" aria-label="文字の大きさ（今は${FONT[font][0]}）" title="文字の大きさ">文字 ${FONT[font][0]}</button>${theme}</button></nav></header>`;
  // スマホ：対戦中はターンの表示と操作もここに並べ、設定は☰にまとめる
  const inplay=S.view==='play'&&G;
- return`<header><nav>${tab('edit','▤','デッキ編集')}${tab('play','⚔','対戦')}${tut}</nav>${inplay?turnH():''}<div class="tools"><button type="button" class="${S.turn||document.fullscreenElement?'current':''}" data-a="full" aria-label="全画面・横向き">⛶</button>${inplay?`<button type="button" data-a="slog">ログ</button><button type="button" data-a="undo" aria-label="元に戻す"${hist.length?'':' disabled'}>↶</button>`:''}</div><button type="button" class="menubtn" data-a="menu" aria-expanded="${!!S.menu}" aria-label="メニュー">☰</button>${S.menu?`<div class="menu"><button type="button" data-a="rules">ルールを見る</button>${inplay?'<button type="button" data-a="openM" data-v="setup">対戦設定</button>':''}<b>表示とサウンド</b>${controls().replace('<input','<label>BGM 音量<input')+'</label>'}${theme}　明るさを切り替え</button>${inplay?viewOpts():''}</div>`:''}</header>`;
+ return`<header><nav>${tab('edit','▤','デッキ編集')}${tab('play','⚔','対戦')}${tut}</nav>${inplay?turnH():''}<div class="tools"><button type="button" class="${S.turn||document.fullscreenElement?'current':''}" data-a="full" aria-label="全画面・横向き">⛶</button>${inplay?`<button type="button" data-a="slog">ログ</button><button type="button" data-a="undo" aria-label="元に戻す"${hist.length?'':' disabled'}>↶</button>`:''}</div><button type="button" class="menubtn" data-a="menu" aria-expanded="${!!S.menu}" aria-label="メニュー">☰</button>${S.menu?`<div class="menu"><button type="button" data-a="rules">ルールを見る</button>${inplay?'<button type="button" data-a="openM" data-v="setup">対戦設定</button>':''}<b>表示とサウンド</b>${controls().replace('<input','<label>BGM 音量<input')+'</label>'}<div class="fontrow"><span>文字</span>${FONT.map(([l],i)=>`<button type="button" data-a="font" data-i="${i}" aria-pressed="${i===font}">${l}</button>`).join('')}</div>${theme}　明るさを切り替え</button>${inplay?viewOpts():''}</div>`:''}</header>`;
 }
 const turnH=()=>{const over=G.winner!=null;return`<div class="turn"><strong>${pad(G.turn)}</strong><div><div class="subtitle">TURN</div><b>${over?(G.winner<0?'引き分け':`PLAYER ${G.winner+1} の勝ち`):isBot(G.cur)?`P${G.cur+1}（BOT）のターン`:`P${G.cur+1} のターン`}</b></div></div>`};
 const endH=()=>`<button type="button" class="primary" data-a="end"${G.winner!=null||G.pending||G.res||isBot(G.cur)?' disabled':''}>ターンエンド</button>`;
@@ -254,7 +259,7 @@ function sideH(i){
  const field=P.field.map(f=>cardH(f.card,{...(small()?sc(f.card,'field'):{}),cls:f.lock?'locked':'',tag:f.lock?`<span class="tag">停止・${f.lock.exp>G.turn?'次ターンまで':'今ターン'}</span>`:''}));
  const grave=P.grave.map((x,j)=>{const ok=can&&canPay(P,x,'grave')&&okc(x,'grave');return cardH(x,{p:P,...sc(x,'grave',ok),cls:ok?'playable':'',tag:j===0&&cfg.decay?'<span class="tag">次に除外</span>':''})});
  const hand=P.hand.map(x=>{if(hide)return cardH(x,{back:true});const ok=can&&canPay(P,x,'hand')&&okc(x,'hand');return cardH(x,{p:P,...sc(x,'hand',ok),cls:ok?'playable':(can?'unpay':'')})});
- const exBtn=`<span>${small()?'':'古い順　'}<button type="button" data-a="exile" data-i="${i}" style="font-size:10px;padding:0 4px">除外 ${P.exile.length}</button></span>`;
+ const exBtn=`<span>${small()?'':'古い順　'}<button type="button" data-a="exile" data-i="${i}" style="font-size:calc(10px*var(--fs));padding:0 4px">除外 ${P.exile.length}</button></span>`;
  // スマホのターンエンドは、いま操作する人の盤面の右下に置く（BOTの番は、人の側に）
  const seat=isBot(G.cur)?Math.max(0,G.ps.findIndex(p=>p.ctl!=='bot')):G.cur;
  return`<section class="side ${i===1?'top ':''}${hide?'hidehand ':''}${act?'active':''}" aria-label="PLAYER ${i+1}の盤面">${stats}<div class="zones"><div class="public">${zoneH('場<i> / FIELD</i>',P.field.length,field)}${zoneH('墓地<i> / GRAVEYARD</i>',P.grave.length,grave,'',exBtn)}</div>${zoneH('手札<i> / HAND</i>',P.hand.length,hand,'hand')}</div>${small()&&i===seat?endH():''}</section>`;
@@ -323,7 +328,7 @@ function commonModalH(){
    <p><label>デッキ <select id="su-d${i}" data-f="suDeck" data-i="${i}" class="nameinput">${deckOpts(st.deck)}</select></label></p>${dk.cards.length!==20?`<p style="color:var(--red)">このデッキは${dk.cards.length}枚です（20枚が基準）</p>`:''}
    <div class="chips">${[['human','人が操作'],['bot','BOT']].map(([v,l])=>`<button type="button" class="chip${st.ctl===v?' current':''}" data-a="suCtl" data-i="${i}" data-v="${v}" aria-pressed="${st.ctl===v}">${l}</button>`).join('')}</div>${st.ctl==='bot'?`<p class="subtitle">BOTの強さ</p><div class="chips">${BOT_LVLS.map(v=>`<button type="button" class="chip${lvlOf(st)===v?' current':''}" data-a="suLvl" data-i="${i}" data-v="${v}" aria-pressed="${lvlOf(st)===v}">${LEVELS[v].name}</button>`).join('')}</div><p class="subtitle">${{normal:'目の前の盤面だけを見て、得な手を打つ',hard:'自分の山札は読み、相手の見えないカードは見えたカードから推測して先読みする',max:'相手の手札・山札の並びも全部見えている状態で先読みする'}[lvlOf(st)]}</p>`:''}</div>`};
   return modalH('対戦設定',`${seat(0)}${seat(1)}<div class="block"><div class="blockhead"><b>BOTの速さ</b></div><div class="chips">${[[1200,'ゆっくり'],[700,'普通'],[250,'速い']].map(([v,l])=>`<button type="button" class="chip${setup.speed===v?' current':''}" data-a="suSpeed" data-v="${v}">${l}</button>`).join('')}</div>
-   <p class="subtitle">シミュレーション：両方を「ふつう」のBOTにして、上のデッキ同士で高速に対戦し、勝率を出します。</p><div class="flex"><select id="su-n" data-f="simN" class="nameinput" style="width:auto">${[50,100,300].map(n=>`<option value="${n}"${S.simN===n?' selected':''}>${n}戦</option>`).join('')}</select><button type="button" data-a="sim"${setupProblem()?' disabled':''}>シミュレーション</button></div></div>`,`${setupProblem()?`<span style="color:var(--red);font-size:12px">${esc(setupProblem())}</span>`:''}<button type="button" class="primary" data-a="new"${setupProblem()?' disabled':''}>この設定で対戦開始</button>`,'closeM');
+   <p class="subtitle">シミュレーション：両方を「ふつう」のBOTにして、上のデッキ同士で高速に対戦し、勝率を出します。</p><div class="flex"><select id="su-n" data-f="simN" class="nameinput" style="width:auto">${[50,100,300].map(n=>`<option value="${n}"${S.simN===n?' selected':''}>${n}戦</option>`).join('')}</select><button type="button" data-a="sim"${setupProblem()?' disabled':''}>シミュレーション</button></div></div>`,`${setupProblem()?`<span style="color:var(--red);font-size:calc(12px*var(--fs))">${esc(setupProblem())}</span>`:''}<button type="button" class="primary" data-a="new"${setupProblem()?' disabled':''}>この設定で対戦開始</button>`,'closeM');
  }
  if(S.modal==='tutOffer')return modalH('はじめての方へ','<p>遊びながら覚えるチュートリアル（5分ほど）があります。対戦の基本、デッキの作り方、共有のしかたを順番に案内します。</p><p class="subtitle">あとからでも、ヘッダーの「遊び方」で始められます。</p>','<button type="button" data-a="tutLater">あとで</button><button type="button" data-a="rules">ルールだけ読む</button><button type="button" class="primary" data-a="tutStart">チュートリアルを始める</button>');
  if(S.modal==='incoming'&&S.incoming){
@@ -333,7 +338,7 @@ function commonModalH(){
   return modalH(`デッキが届きました：「${dk.name}」`,`<p class="subtitle">${dk.cards.length}枚（場 ${nF}枚・攻撃 ${dk.cards.length-nF}枚）。このデッキをBOTが使い、あなたは自分のデッキで挑みます。</p>
    <p><label>あなたのデッキ <select id="in-my" data-f="inMy" class="nameinput">${deckOpts(S.inMy||mine)}</select></label></p>
    <details><summary>デッキの中身を見る</summary><div class="slots" style="max-height:260px;overflow:auto;margin-top:8px">${list}</div></details>`,
-   `${(()=>{const pr=deckProblem(dk.cards)?`届いたデッキは${deckProblem(dk.cards)}`:deckProblem(deckById(S.inMy||mine).cards)?`あなたのデッキは${deckProblem(deckById(S.inMy||mine).cards)}`:'';return (pr?`<span style="color:var(--red);font-size:12px">${esc(pr)}</span>`:'')+`<button type="button" data-a="copyShared">コピーしてマイデッキにする</button><button type="button" class="primary" data-a="fightShared"${pr?' disabled':''}>このデッキ（BOT）に挑む</button>`})()}`,'closeM');
+   `${(()=>{const pr=deckProblem(dk.cards)?`届いたデッキは${deckProblem(dk.cards)}`:deckProblem(deckById(S.inMy||mine).cards)?`あなたのデッキは${deckProblem(deckById(S.inMy||mine).cards)}`:'';return (pr?`<span style="color:var(--red);font-size:calc(12px*var(--fs))">${esc(pr)}</span>`:'')+`<button type="button" data-a="copyShared">コピーしてマイデッキにする</button><button type="button" class="primary" data-a="fightShared"${pr?' disabled':''}>このデッキ（BOT）に挑む</button>`})()}`,'closeM');
  }
  if(S.modal==='share'){
   const dk=edDeck(),code=encodeDeck(dk),url=deckUrl(dk);
@@ -368,7 +373,7 @@ function editH(){
   if(i<D.length){
    const x=D[i],on=i===S.sel,k=cCost(x);
    slots+=`<div class="slot${on?' sel':''}"${ro||small()?'':` draggable="true" data-drag="${i}"`} data-a="sel" data-i="${i}" role="button" tabindex="0"${i>=20?' style="border-color:var(--red)"':''}><small>${ro||small()?'':'⠿ '}${pad(i+1)}</small>${orbs(cardColors(x))}<span class="slotbody"><span class="name">${esc(x.name)}</span><small>${x.type==='field'?'場':''}${k?(x.type==='field'?'・':'')+'コスト'+k:''}</small></span>${on&&!ro&&S.move==null?`<span class="updown"><button type="button" data-a="up" data-i="${i}" aria-label="上へ"${i?'':' disabled'}>↑</button><button type="button" data-a="down" data-i="${i}" aria-label="下へ"${i<D.length-1?'':' disabled'}>↓</button></span>`:''}</div>`;
-  }else if(!ro)slots+=`<div class="slot" style="cursor:default;opacity:.75"><small>&nbsp; ${pad(i+1)}</small><span class="name subtitle">空きスロット</span><button type="button" data-a="addF" style="padding:3px 8px;font-size:12px">＋場</button><button type="button" data-a="addA" style="padding:3px 8px;font-size:12px">＋攻撃</button></div>`;
+  }else if(!ro)slots+=`<div class="slot" style="cursor:default;opacity:.75"><small>&nbsp; ${pad(i+1)}</small><span class="name subtitle">空きスロット</span><button type="button" data-a="addF" style="padding:3px 8px;font-size:calc(12px*var(--fs))">＋場</button><button type="button" data-a="addA" style="padding:3px 8px;font-size:calc(12px*var(--fs))">＋攻撃</button></div>`;
  }
  if(small()&&!two()&&S.move!=null)return touchbarH(dk,c)+`<div class="builder"><section class="pane" data-p="list"><div class="slots">${slots}</div></section></div>`;
  const track=`<section class="pane" data-p="list"><h2>デッキトラック</h2>
@@ -429,7 +434,8 @@ function act(a,d){
  if(a==='slog'){S.slog=!S.slog;return render()}
  if(a==='full'){toggleFull();return}
  if(a==='menu'){S.menu=!S.menu;return render()}
- if(a!=='theme')S.menu=false;
+ if(a!=='theme'&&a!=='font')S.menu=false;
+ if(a==='font'){setFont(+d.i);return render()}
  if(a==='page'){S.page=d.v;S.move=null;return render()}
  if(a==='move'){S.move=S.sel;return render()}
  if(a==='moveX'){S.move=null;return render()}
