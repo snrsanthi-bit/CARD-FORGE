@@ -20,9 +20,8 @@ export function textVal(t, p, o) {
 }
 const deckDmg = (t, o) => ['mill', 'bexile', 'force'].includes(t.v) ? Math.min(t.n || 1, o.deck.length) : 0;
 
-// 発動するテキストの組み合わせを全部試して、一番良いものを返す（free：誘発なのでコスト0）
+// 発動するテキストの組み合わせを全部試して、一番良いものを返す（free：誘発。コストは一律なので decideTrigger 側で引く）
 export function planCard(p, o, c, z, free = false) {
-  if (free && cfg.trigHalf) c = { ...c, texts: c.texts.map(t => ({ ...t, n: Math.ceil((t.n || 1) / 2) })) }; // 誘発は枚数半分で見積もる
   const fi = fireIdx(p, c).filter(i => !free || c.texts[i].trig); if (!fi.length) return null; // 誘発で使うときは誘発テキストだけ
   const have = free ? Infinity : p.hand.length - (z === 'hand' ? 1 : 0);
   let best = null;
@@ -58,16 +57,17 @@ function afterFields(P) {
   if (!fs.length) return null;
   return { ...P, field: [...P.field, ...fs.map(card => ({ card, lock: null }))], hand: P.hand.filter(c => !fs.includes(c)), grave: P.grave.filter(c => !fs.includes(c)) };
 }
-// 誘発するか：今すぐコスト0で撃つ価値と、場を置いてから誘発分+1を払って撃つ価値を比べる
+// 誘発するか：今すぐ手札1枚で撃つ価値と、場を置いてから誘発分+1を払って撃つ価値を比べる
 export function decideTrigger(g, pd) {
   const z = pd.zone || 'hand', P = g.ps[pd.who], O = g.ps[1 - pd.who], c = P[z].find(x => x.uid === pd.uid);
   if (!c) return null;
   const now = planCard(P, O, c, z, true);
+  if (now) now.score -= 1.5 * cfg.trigPay; // 誘発のコスト（手札）
   // 除外されたカードは今しか使えない。手札・墓地なら後で自分のターンに使える
   const F = z === 'exile' ? null : afterFields(P), later = F && planCard(F, O, c, z, false);
   // 誘発は相手のターン中なので、待てば使えるのは次の自分のターン。手札破壊などのリスクで少し割り引く
   const laterScore = later ? later.score * 0.85 : -Infinity;
-  if (now && now.score >= 100) return now; // 今使えば勝てるなら必ず使う
+  if (now && now.score >= 90) return now; // 今使えば勝てるなら必ず使う
   if (now && now.score > 0 && now.score >= laterScore) return now;
   return null; // 待つ（手札に残す）
 }
@@ -96,7 +96,7 @@ export function botStep(g) {
     }
     if (pd.kind === 'texts') { const key = pd.trigger ? pd.card.uid : pd.uid; return chooseTexts(g, g.botPlan && g.botPlan.uid === key ? g.botPlan.S : pd.fi); }
     if (pd.kind === 'cost') {
-      const p = me(g);
+      const p = g.ps[pd.who];
       pd.sel = p.hand.filter(c => c.uid !== pd.uid).sort((a, b) => keepVal(p, a) - keepVal(p, b)).slice(0, pd.need).map(c => c.uid);
       return confirmPick(g);
     }

@@ -74,9 +74,10 @@ function newGame() {
   return true;
 }
 // botの番なら少し待ってから1手進める
+// ルールを読んでいる間は、BOTも待つ（閉じると再開する）
 function schedule() {
-  if (!G || G.winner != null || botTimer || !isBot(actor(G))) return;
-  botTimer = setTimeout(() => { botTimer = null; if (G && G.winner == null && isBot(actor(G))) { if (S.tut && G.tutorial && !G.pending) tutorialBot(G); else { const lv = G.ps[actor(G)].lvl || 'normal'; lv === 'normal' ? botStep(G) : smartStep(G, lv); } render(); } }, S.tut && G.tutorial ? 1100 : setup.speed);
+  if (S.rules || !G || G.winner != null || botTimer || !isBot(actor(G))) return;
+  botTimer = setTimeout(() => { botTimer = null; if (!S.rules && G && G.winner == null && isBot(actor(G))) { if (S.tut && G.tutorial && !G.pending) tutorialBot(G); else { const lv = G.ps[actor(G)].lvl || 'normal'; lv === 'normal' ? botStep(G) : smartStep(G, lv); } render(); } }, S.tut && G.tutorial ? 1100 : setup.speed);
 }
 function runSim(n) {
   const decks = setup.p.map(st => { const dk = deckById(st.deck); return { name: dk.name, cards: dk.cards }; });
@@ -102,6 +103,22 @@ function cardH(c,o={}){
 }
 function modalH(title,content,foot,cancel){
  return`<div class="modalback"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${content}<div class="modalfoot">${cancel?`<button type="button" data-a="${cancel}">やめる</button>`:'<span></span>'}<span class="flex">${foot}</span></div></div></div>`;
+}
+
+/* ================= ルール ================= */
+// ヘッダーの「ルール」からいつでも開ける。数字は cfg から出すので、調整しても文とずれない
+function rulesH(){
+ const verbs=Object.values(VERBS).map(V=>`<li>${orbs(V.colors)} <b>${V.name}</b>：${esc(V.d({n:1,sel:'new',period:'short'}))}</li>`).join('');
+ const sec=(h,items,tag='ul')=>`<section><h3>${h}</h3><${tag}>${items.map(x=>`<li>${x}</li>`).join('')}</${tag}></section>`;
+ return modalH('ルール',`<div class="rules">
+ ${sec('勝ち方',['相手の山札を0枚にしたら<b>勝ち</b>','自分の山札が0枚になったら<b>負け</b>'])}
+ ${sec('始め方',[`デッキは${DECK_SIZE}枚ちょうど`,'シャッフルしない。並べた順に上から引く','初期手札は上から2枚。先攻はコイントスで決まる'])}
+ ${sec('ターンの流れ',['自分の墓地の一番古い1枚を除外','1枚引く（必ず引く）','カードを使う（場のカードも攻撃カードも、何枚でも）','ターンエンド'],'ol')}
+ ${sec('カードの使い方',['手札からも墓地からも使える','場のカードは場に残り、色を出す','攻撃カードは、場に色が揃っているテキストだけ発動する','使った攻撃カードは除外される'])}
+ ${sec('コスト',['右上の数字の枚数だけ、手札を墓地へ送る','墓地のカードでは払えない',`攻撃カードは最低${cfg.minAtk}`,'発動するテキストの分だけ払う',`同じ色の場が2枚以上あると、その色を使うカードは${cfg.fieldDisc}安い`])}
+ ${sec('誘発',['相手のターン中に、相手の効果で山札から離れたとき（引かされた・削られた・除外された）、その場で使える',`コストは手札${cfg.trigPay}枚。払えなければ使えない`,'発動するのは、誘発を付けたテキストのうち1つだけ','使うかどうかは自由'])}
+ ${sec('戻す',['そのテキストで動かした枚数だけ、自分の除外から墓地へ戻す（新しい順）'])}
+ <section><h3>効果と必要な色</h3><ul class="verbs">${verbs}</ul></section></div>`,'<button type="button" class="primary" data-a="closeRules">閉じる</button>');
 }
 
 /* ================= ヘッダー ================= */
@@ -168,7 +185,7 @@ function tutAfterRender() {
 }
 
 function headerH(){
- return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav>${controls()}<button type="button" data-a="tab" data-v="edit" class="${S.view==='edit'?'current':''}">▤ デッキ編集</button><button type="button" data-a="tab" data-v="play" class="${S.view==='play'?'current':''}">⚔ 対戦</button><button type="button" data-a="tutStart">？ 遊び方</button><button type="button" data-a="theme" aria-label="明るさを切り替え" title="明るさを切り替え">◐</button></nav></header>`;
+ return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav>${controls()}<button type="button" data-a="tab" data-v="edit" class="${S.view==='edit'?'current':''}">▤ デッキ編集</button><button type="button" data-a="tab" data-v="play" class="${S.view==='play'?'current':''}">⚔ 対戦</button><button type="button" data-a="rules">☰ ルール</button><button type="button" data-a="tutStart">？ 遊び方</button><button type="button" data-a="theme" aria-label="明るさを切り替え" title="明るさを切り替え">◐</button></nav></header>`;
 }
 
 /* ================= 対戦画面 ================= */
@@ -198,7 +215,7 @@ function playH(){
  <button type="button" data-a="openM" data-v="setup" title="対戦設定" aria-label="対戦設定">⚙</button>
  <label><input type="checkbox" id="hide" data-f="hide"${S.hide?' checked':''}> 手札を隠す</label>${G.ps.some(p=>p.ctl==='bot')?`<label><input type="checkbox" id="showbot" data-f="showBot"${S.showBot?' checked':''}> BOTの手札を見る</label>`:''}</div>`;
  const logs=G.log.slice().reverse().map(e=>`<div class="entry"><b>TURN ${e.t} · ${e.p}</b>${e.lines.map((l,i)=>i?`<br>・${esc(l)}`:esc(l)).join('')}</div>`).join('');
- const legend=`<div class="legend">${COLORS.map(k=>orbs([k])+COL[k]).join('<br>')}<details><summary>仮ルール</summary><div style="line-height:1.6">初期手札2枚。手番は「1枚ドロー（必須）→場に置く→使う→エンド」。誘発は、相手のターン中に相手の効果で山札から離れたとき（引かされた・削られた・除外された）、コスト0で使える（任意。誘発を付けたテキストのうち1つだけ、枚数半分〔切り上げ〕で、場に色があれば発動）。戻すを付けたテキストは、動かした枚数だけ自分の除外から墓地へ戻す。同じ色の場が2枚以上ある色は、その色1つにつきコスト-1（最低1）。コストは手札から墓地へ送る枚数（攻撃カードは最低1、場のカードは0から。テキスト追加+1、枚数などの修飾+1ずつ、引く+1、誘発1つ+2、戻す1つ+1）。色が揃ったテキストだけ発動し、その分だけ払う。使ったカードは除外。墓地のカードは使えるがコストには使えない。ターン開始時に墓地の一番古い1枚を除外。山札0枚で負け。</div></details></div>`;
+ const legend=`<div class="legend">${COLORS.map(k=>orbs([k])+COL[k]).join('<br>')}<button type="button" class="rulesbtn" data-a="rules">ルールを見る</button></div>`;
  return`<div class="layout ${S.log?'':'closed'}"><div class="board">${sideH(1)}${actions}${sideH(0)}</div><aside class="logpanel" aria-label="対戦ログ"><div class="logtitle"><span>対戦ログ</span><button type="button" data-a="logT" aria-label="${S.log?'ログを閉じる':'ログを開く'}">${S.log?'»':'«'}</button></div><div class="logs">${logs}</div>${legend}</aside></div>`;
 }
 function playModalH(){
@@ -213,18 +230,18 @@ function playModalH(){
  if(isBot(actor(G)))return'';
  if(pd.kind==='trigger'){
   const P=G.ps[pd.who],z=pd.zone||'hand',card=P[z].find(c=>c.uid===pd.uid),how={hand:'引かされました',grave:'削られて墓地へ行きました',exile:'山札の下から除外されました'}[z];
-  return modalH(`PLAYER ${pd.who+1}：誘発`,`<p>「${esc(card.name)}」が${how}。誘発カードなので、今すぐコスト0で使えます。</p><p class="subtitle">発動するのは、誘発を付けたテキストのうち1つ（場に色があるもの）で、<b>枚数は半分（切り上げ）</b>です。</p><div class="cards">${cardH(card,{p:P})}</div><p class="subtitle">${{hand:'使わなければ、そのまま手札に残ります。',grave:'使わなければ墓地に残ります（自分のターンに墓地から使えます）。',exile:'使わなければ除外されたままです。'}[z]}</p>`,`<button type="button" data-a="trigN">使わない</button><button type="button" class="primary" data-a="trigY">誘発で使う</button>`);
+  return modalH(`PLAYER ${pd.who+1}：誘発`,`<p>「${esc(card.name)}」が${how}。誘発カードなので、<b>手札を${cfg.trigPay}枚払えば</b>今すぐ使えます。</p><p class="subtitle">発動するのは、誘発を付けたテキストのうち1つ（場に色があるもの）です。</p><div class="cards">${cardH(card,{p:P})}</div><p class="subtitle">${{hand:'使わなければ、そのまま手札に残ります。',grave:'使わなければ墓地に残ります（自分のターンに墓地から使えます）。',exile:'使わなければ除外されたままです。'}[z]}</p>`,`<button type="button" data-a="rules">ルール</button><button type="button" data-a="trigN">使わない</button><button type="button" class="primary" data-a="trigY">誘発で使う</button>`);
  }
  if(pd.kind==='texts'){
-  const p=pd.trigger?G.ps[pd.who]:me(G),card=pd.trigger?pd.card:p[pd.zone].find(c=>c.uid===pd.uid),cost=pd.trigger?0:nowCost(p,card,pd.on);
-  const rows=card.texts.map((t,i)=>{const can=pd.fi.includes(i);return`<label class="modalrow${can?'':' faded'}"><input type="${pd.single?'radio':'checkbox'}" name="tsel" data-a="tog" data-j="${i}"${can?'':' disabled'}${pd.on.includes(i)?' checked':''}>${orbs(tReq(t))}<span>${esc(VERBS[t.v].d(t))}${can?'':'（色が足りない）'}</span><b>+${tCost(t)+(pd.trigger?0:kwCost(t))}</b></label>`}).join('');
-  return modalH(pd.single?`「${card.name}」：誘発で発動するテキストを1つ選ぶ`:`「${card.name}」で発動するテキストを選ぶ`,`<p class="subtitle">${pd.single?'誘発で使うときは、誘発を付けたテキストのうち1つだけが、枚数半分（切り上げ）で発動します。':`場に色が揃っているテキストだけ選べます。2つ目からはテキスト追加分（+${cfg.addText}）もかかります。攻撃カードのコストは最低${cfg.minAtk}です。`}</p>${rows}`,`<span>${pd.trigger?'誘発なのでコスト 0':'コスト '+cost}</span><button type="button" class="primary" data-a="ok">決定</button>`,pd.trigger?'':'cancel');
+  const p=pd.trigger?G.ps[pd.who]:me(G),card=pd.trigger?pd.card:p[pd.zone].find(c=>c.uid===pd.uid),cost=pd.trigger?cfg.trigPay:nowCost(p,card,pd.on);
+  const rows=card.texts.map((t,i)=>{const can=pd.fi.includes(i);return`<label class="modalrow${can?'':' faded'}"><input type="${pd.single?'radio':'checkbox'}" name="tsel" data-a="tog" data-j="${i}"${can?'':' disabled'}${pd.on.includes(i)?' checked':''}>${orbs(tReq(t))}<span>${esc(VERBS[t.v].d(t))}${can?'':'（色が足りない）'}</span>${pd.trigger?'':`<b>+${tCost(t)+kwCost(t)}</b>`}</label>`}).join('');
+  return modalH(pd.single?`「${card.name}」：誘発で発動するテキストを1つ選ぶ`:`「${card.name}」で発動するテキストを選ぶ`,`<p class="subtitle">${pd.single?'誘発で使うときは、誘発を付けたテキストのうち1つだけが発動します。':`場に色が揃っているテキストだけ選べます。2つ目からはテキスト追加分（+${cfg.addText}）もかかります。攻撃カードのコストは最低${cfg.minAtk}です。`}</p>${rows}`,`<span>${pd.trigger?'誘発のコスト '+cfg.trigPay:'コスト '+cost}</span><button type="button" class="primary" data-a="ok">決定</button>`,pd.trigger?'':'cancel');
  }
- const[pi,z]=pd.kind==='cost'?[G.cur,'hand']:pd.src,P=G.ps[pi];
+ const[pi,z]=pd.kind==='cost'?[pd.who??G.cur,'hand']:pd.src,P=G.ps[pi];
  const items=pendingItems(G);
- const title=pd.kind==='cost'?`コスト：手札から${pd.need}枚を墓地へ`:pd.title;
+ const title=pd.kind==='cost'?`${pd.trigger?`「${pd.card.name}」の誘発コスト`:'コスト'}：手札から${pd.need}枚を墓地へ`:pd.title;
  const cards=`<div class="cards">${items.map(c=>cardH(c,{p:(z==='hand'||z==='grave')?P:null,a:'pick',data:`data-u="${c.uid}" aria-pressed="${pd.sel.includes(c.uid)}"`,cls:pd.sel.includes(c.uid)?'selected':''})).join('')}</div><p>選択 ${pd.sel.length} / ${pd.need}${pd.kind==='cost'?'':`　・選ぶ人：PLAYER ${pd.who+1}`}</p>`;
- return modalH(title,cards,`<button type="button" class="primary" data-a="ok"${pd.sel.length===pd.need?'':' disabled'}>決定</button>`,pd.kind==='cost'?'cancel':'');
+ return modalH(title,cards,`<button type="button" class="primary" data-a="ok"${pd.sel.length===pd.need?'':' disabled'}>決定</button>`,pd.kind==='cost'&&!pd.trigger?'cancel':'');
 }
 // 勝敗をXに投稿する（人が操作した側の結果として書く）
 function resultShare(){
@@ -243,7 +260,7 @@ function commonModalH(){
   return modalH('対戦設定',`${seat(0)}${seat(1)}<div class="block"><div class="blockhead"><b>BOTの速さ</b></div><div class="chips">${[[1200,'ゆっくり'],[700,'普通'],[250,'速い']].map(([v,l])=>`<button type="button" class="chip${setup.speed===v?' current':''}" data-a="suSpeed" data-v="${v}">${l}</button>`).join('')}</div>
    <p class="subtitle">シミュレーション：両方を「ふつう」のBOTにして、上のデッキ同士で高速に対戦し、勝率を出します。</p><div class="flex"><select id="su-n" data-f="simN" class="nameinput" style="width:auto">${[50,100,300].map(n=>`<option value="${n}"${S.simN===n?' selected':''}>${n}戦</option>`).join('')}</select><button type="button" data-a="sim"${setupProblem()?' disabled':''}>シミュレーション</button></div></div>`,`${setupProblem()?`<span style="color:var(--red);font-size:12px">${esc(setupProblem())}</span>`:''}<button type="button" class="primary" data-a="new"${setupProblem()?' disabled':''}>この設定で対戦開始</button>`,'closeM');
  }
- if(S.modal==='tutOffer')return modalH('はじめての方へ','<p>遊びながら覚えるチュートリアル（5分ほど）があります。対戦の基本、デッキの作り方、共有のしかたを順番に案内します。</p><p class="subtitle">あとからでも、ヘッダーの「遊び方」で始められます。</p>','<button type="button" data-a="tutLater">あとで</button><button type="button" class="primary" data-a="tutStart">チュートリアルを始める</button>');
+ if(S.modal==='tutOffer')return modalH('はじめての方へ','<p>遊びながら覚えるチュートリアル（5分ほど）があります。対戦の基本、デッキの作り方、共有のしかたを順番に案内します。</p><p class="subtitle">あとからでも、ヘッダーの「遊び方」で始められます。</p>','<button type="button" data-a="tutLater">あとで</button><button type="button" data-a="rules">ルールだけ読む</button><button type="button" class="primary" data-a="tutStart">チュートリアルを始める</button>');
  if(S.modal==='incoming'&&S.incoming){
   const dk=deckById(S.incoming),nF=dk.cards.filter(c=>c.type==='field').length;
   const mine=setup.p[0].deck&&!isShared(setup.p[0].deck)?setup.p[0].deck:lib.mine[0].id;
@@ -296,7 +313,7 @@ function editH(){
    ${V.count?`<div class="step">枚数 <button type="button" data-a="cnt" data-j="${j}" data-d="-1" aria-label="枚数を減らす"${t.n<=1?' disabled':''}>−</button><b>${t.n}</b><button type="button" data-a="cnt" data-j="${j}" data-d="1" aria-label="枚数を増やす"${t.n>=4?' disabled':''}>＋</button></div>`:''}
    ${V.sel?`<label><input type="checkbox" id="f-s${j}" data-f="sel" data-j="${j}"${t.sel==='any'?' checked':''}> 除外するカードを任意に選ぶ（+${cfg.anySel}）</label>`:''}
    ${V.period?`<label><input type="checkbox" id="f-p${j}" data-f="period" data-j="${j}"${t.period==='long'?' checked':''}> 相手の次のターン終了まで（+${cfg.lockLong}）</label>`:''}
-   <div class="step">キーワード</div><div class="chips">${[['','なし'],['trig',`誘発（+${cfg.trigger}）`],...(canRet(t)?[['ret',`戻す（+${cfg.ret}）`]]:[])].map(([k,l])=>{const on=(t.trig?'trig':t.ret?'ret':'')===k;return`<button type="button" class="chip${on?' current':''}" data-a="kw" data-j="${j}" data-k="${k}" aria-pressed="${on}">${l}</button>`}).join('')}</div></div>`}).join('')+'<button type="button" data-a="addT">＋ テキストを追加</button>'+`<div class="block"><p class="subtitle">キーワードは、1つのテキストにどちらか片方だけ付けられます。</p><p class="subtitle">${orbs(['T'])} <b>誘発</b>：相手のターン中に、相手の効果でこのカードが山札から離れたとき（引かされた・削られた・除外された）、コスト0で使える。発動するのは誘発を付けたテキストのうち1つだけで、枚数は半分（切り上げ）。</p><p class="subtitle"><b>戻す</b>：そのテキストで実際に動かした枚数だけ、自分の除外から新しい順に墓地へ戻す。墓地のカードはもう一度使える。</p></div>`;
+   <div class="step">キーワード</div><div class="chips">${[['','なし'],['trig',`誘発（+${cfg.trigger}）`],...(canRet(t)?[['ret',`戻す（+${cfg.ret}）`]]:[])].map(([k,l])=>{const on=(t.trig?'trig':t.ret?'ret':'')===k;return`<button type="button" class="chip${on?' current':''}" data-a="kw" data-j="${j}" data-k="${k}" aria-pressed="${on}">${l}</button>`}).join('')}</div></div>`}).join('')+'<button type="button" data-a="addT">＋ テキストを追加</button>'+`<div class="block"><p class="subtitle">キーワードは、1つのテキストにどちらか片方だけ付けられます。</p><p class="subtitle">${orbs(['T'])} <b>誘発</b>：相手のターン中に、相手の効果でこのカードが山札から離れたとき（引かされた・削られた・除外された）、手札を${cfg.trigPay}枚払って使える。発動するのは誘発を付けたテキストのうち1つだけ。</p><p class="subtitle"><b>戻す</b>：そのテキストで実際に動かした枚数だけ、自分の除外から新しい順に墓地へ戻す。墓地のカードはもう一度使える。</p></div>`;
   edit=`<section class="pane"><h2>カード編集 <small class="subtitle">SLOT ${pad(S.sel+1)}</small></h2><div class="flex"><button type="button" data-a="kind" data-k="field" class="${c.type==='field'?'current':''}">場のカード</button><button type="button" data-a="kind" data-k="atk" class="${c.type==='atk'?'current':''}">攻撃カード</button></div>
   <p>カード名 <span class="subtitle">${c.auto?'（自動・中身に合わせて変わります）':`（自由記述・自動なら「${esc(autoName(c))}」）`}</span></p><div class="flex" style="flex-wrap:nowrap"><input class="nameinput" id="f-name" data-f="name" maxlength="30" value="${esc(c.name)}" placeholder="${esc(autoName(c))}" aria-label="カード名">${c.auto?'':'<button type="button" data-a="autoName" style="white-space:nowrap">自動に戻す</button>'}</div>
   ${body}<div class="flex" style="margin-top:16px"><button type="button" data-a="dup" data-i="${S.sel}">複製</button><button type="button" data-a="del" data-i="${S.sel}">削除</button></div></section>`;
@@ -314,8 +331,8 @@ function editModalH(){
 /* ================= 描画 ================= */
 function render(){
  document.body.classList.toggle('light',!!S.light);
- const body=(S.view==='edit'?editH()+editModalH():playH()+playModalH())+commonModalH();
- document.getElementById('root').innerHTML=headerH()+'<main>'+body+'</main>'+coachH()+(S.msg?`<div class="toast" role="status">${esc(S.msg)}</div>`:'');
+ const body=(S.view==='edit'?editH()+editModalH():playH()+playModalH())+commonModalH()+(S.rules?rulesH():'');
+ document.getElementById('root').innerHTML=headerH()+'<main>'+body+'</main>'+(S.rules?'':coachH())+(S.msg?`<div class="toast" role="status">${esc(S.msg)}</div>`:'');
  schedule();
  tutAfterRender();
  paint(G, S.view === 'play');
@@ -325,6 +342,8 @@ function render(){
 const MUT=['up','down','dup','del','addF','addA','allAuto','kind','verb','kw','cnt','swatch','addColor','addT','delT','autoName'];
 const NEEDS_GAME=['play','end','undo','pick','tog','ok','cancel','trigY','trigN','exile','logT'];
 function act(a,d){
+ if(a==='rules'){S.rules=true;return render()}
+ if(a==='closeRules'){S.rules=false;return render()}
  if(a==='tutStart'){startTutorial();return render()}
  if(a==='tutSkip'){endTutorial(false);return render()}
  if(a==='tutNext'){nextStep();return render()}
@@ -415,7 +434,7 @@ function setField(el){
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;if(b.tagName==='INPUT'&&b.type==='checkbox'){act(b.dataset.a,b.dataset);return}e.preventDefault();act(b.dataset.a,b.dataset)});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.f)setField(t)});
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'){if(G&&G.pending&&G.pending.kind!=='pick'&&!isBot(actor(G))){cancelPending(G);render()}else if(S.modal&&S.modal!=='seen'){S.modal=null;render()}return}
+ if(e.key==='Escape'){if(S.rules){S.rules=false;render()}else if(G&&G.pending&&G.pending.kind!=='pick'&&!isBot(actor(G))){cancelPending(G);render()}else if(S.modal&&S.modal!=='seen'){S.modal=null;render()}return}
  const t=e.target;if((e.key==='Enter'||e.key===' ')&&t.getAttribute&&t.getAttribute('role')==='button'&&t.dataset.a){e.preventDefault();act(t.dataset.a,t.dataset)}
 });
 /* デッキトラックのドラッグで並べ替え */

@@ -24,13 +24,13 @@ function forced(top, p2field, p2hand = []) {
 }
 
 test('手札の場を置けば次のターンにもっと強く撃てるなら、誘発せずに待つ', () => {
-  // 今：赤の「削る1」だけ（コスト0）。待つ：青も置いて両方撃てる（コスト4）→ 待つほうが得
+  // 今：赤の「削る1」だけ（手札1枚）。待つ：青も置いて両方撃てる（コスト4）→ 待つほうが得
   const g = forced(AT('二刀', T('mill'), T('force', 3)), [F(1)], [F(3), ...[1, 2, 3, 4].map(() => A('', T('mill')))]);
   assert.equal(g.pending.kind, 'trigger');
   assert.equal(decideTrigger(g, g.pending), null);
 });
 
-test('待っても変わらないなら、コスト0のうちに誘発する', () => {
+test('待っても変わらないなら、安いうちに誘発する', () => {
   const g = forced(AT('誘発削り', T('mill', 2)), [F(1)]);
   assert.equal(g.pending.kind, 'trigger');
   const pl = decideTrigger(g, g.pending);
@@ -55,9 +55,10 @@ test('誘発で使えば勝てるなら、BOTは必ず使う（ふつう・つ�
   const { smartStep } = await import('../bot/smart.js');
   for (const lv of ['normal', 'hard', 'max']) {
     const g = forced({ ...AT('とどめ', T('mill', 2)), uid: 'w1' }, [F(1)], [F(1), F(3), ...[1, 2, 3].map(() => A('', T('mill')))]);
-    g.ps[0].deck = g.ps[0].deck.slice(0, 1); // 相手（P1）の山札は残り1枚（削る2は誘発なので半分の1枚）
+    g.ps[0].deck = g.ps[0].deck.slice(0, 1); // 相手（P1）の山札は残り1枚
     assert.equal(g.pending.kind, 'trigger');
     lv === 'normal' ? botStep(g) : smartStep(g, lv);
+    for (let k = 0; k < 5 && g.pending; k++) lv === 'normal' ? botStep(g) : smartStep(g, lv); // 誘発のコストを払う
     assert.equal(g.winner, 1, lv);
   }
 });

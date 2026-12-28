@@ -94,7 +94,8 @@ function drawSome(g, d) {
   const to = d.to || 'hand';
   while (d.left > 0 && P.deck.length) {
     const c = d.from === 'bottom' ? P.deck.pop() : P.deck.shift(); P[to].push(c); d.left--; d.done++;
-    if (triggers(g, d) && canTrigger(P, c)) {
+    // 誘発のコストを払う手札があるときだけ聞く（引かされたカード自身は、コストに使えない）
+    if (triggers(g, d) && canTrigger(P, c) && P.hand.length - (to === 'hand' ? 1 : 0) >= cfg.trigPay) {
       g.pending = { kind: 'trigger', who: d.who, uid: c.uid, zone: to };
       return 'wait';
     }
@@ -160,7 +161,7 @@ function doPlay(g, z, u, costs, only) {
   pushFrame(g, card, g.cur, only || fireIdx(p, card));
   resolve(g);
 }
-const pushFrame = (g, card, owner, only, trig = false) => { (g.res = g.res || []).push({ card, owner, i: 0, only, draw: null, trig }); };
+const pushFrame = (g, card, owner, only) => { (g.res = g.res || []).push({ card, owner, i: 0, only, draw: null }); };
 
 // スタックの一番上から順に解決する。誘発や対象選択で止まったら抜け、選択が済んだらまた呼ばれる
 function resolve(g) {
@@ -191,8 +192,7 @@ function resolve(g) {
   checkLO(g);
 }
 function effect(g, t, fr, p, o) {
-  // 誘発で使ったときは、枚数が半分（切り上げ：4→2、3→2、2→1、1→1）
-  const n = fr.trig && cfg.trigHalf ? Math.ceil((t.n || 1) / 2) : (t.n || 1), own = fr.owner, other = 1 - fr.owner;
+  const n = t.n || 1, own = fr.owner, other = 1 - fr.owner;
   switch (t.v) {
     case 'mill': fr.draw = { who: other, left: n, done: 0, why: 'mill', to: 'grave' }; return drawSome(g, fr.draw);
     case 'gexile': {
@@ -226,7 +226,7 @@ function effect(g, t, fr, p, o) {
 }
 
 // ---- 保留中の選択（g.pending）を進める ----
-// 誘発を使うかどうか（任意）。使うならその場でコスト0で解決し、終わったら元の処理の続きに戻る
+// 誘発を使うかどうか（任意）。使うならその場で手札をコストに払って解決し、終わったら元の処理の続きに戻る
 export function useTrigger(g, yes) {
   const pd = g.pending; if (!pd || pd.kind !== 'trigger') return;
   g.pending = null;
@@ -234,13 +234,18 @@ export function useTrigger(g, yes) {
   if (yes && card) {
     save(g);
     P[z] = P[z].filter(c => c.uid !== pd.uid);
-    log(g, `  ${P.name}が「${card.name}」を誘発で使用（コスト0）`);
+    log(g, `  ${P.name}が「${card.name}」を誘発で使用`);
     const fi = fireIdx(P, card).filter(i => card.texts[i].trig); // 誘発で使うと、誘発の付いたテキストだけ発動
     // 誘発テキストが2つ以上発動できるなら、どれか1つを選ぶ（盛るほど撃ち返しが大きくなるのを防ぐ）
     if (fi.length > 1) { g.pending = { kind: 'texts', trigger: true, single: true, card, on: [fi[0]], fi, who: pd.who }; return; }
-    pushFrame(g, card, pd.who, fi, true);
+    return payTrigger(g, card, pd.who, fi);
   }
   resolve(g);
+}
+// 誘発で使うときのコスト：手札から選んで払ってから発動する
+function payTrigger(g, card, who, sel) {
+  if (cfg.trigPay) { g.pending = { kind: 'cost', trigger: true, card, only: sel, who, need: cfg.trigPay, sel: [] }; return; }
+  pushFrame(g, card, who, sel); resolve(g);
 }
 // テキスト選択を確定する
 export function chooseTexts(g, on) {
@@ -248,12 +253,19 @@ export function chooseTexts(g, on) {
   g.pending = null;
   let sel = on.filter(i => pd.fi.includes(i));
   if (pd.single) sel = sel.slice(0, 1);
-  if (pd.trigger) { pushFrame(g, pd.card, pd.who, sel, true); return resolve(g); }
+  if (pd.trigger) return payTrigger(g, pd.card, pd.who, sel);
   payFor(g, pd.zone, pd.uid, sel);
 }
 // コストのカード、または対象を確定する（pd.sel に uid が入っていること）
 export function confirmPick(g) {
   const pd = g.pending; if (!pd || pd.sel.length !== pd.need) return;
+  if (pd.kind === 'cost' && pd.trigger) {
+    g.pending = null;
+    const P = g.ps[pd.who], m = P.hand.filter(c => pd.sel.includes(c.uid));
+    P.hand = P.hand.filter(c => !pd.sel.includes(c.uid)); P.grave.push(...m);
+    log(g, `  コストとして${m.map(c => c.name).join('、')}を墓地へ`);
+    pushFrame(g, pd.card, pd.who, pd.only); return resolve(g);
+  }
   if (pd.kind === 'cost') { g.pending = null; return doPlay(g, pd.zone, pd.uid, pd.sel, pd.only); }
   const [pi, z] = pd.src, P = g.ps[pi];
   if (pd.act === 'lock') {
@@ -269,11 +281,11 @@ export function confirmPick(g) {
   g.pending = null; resolve(g);
 }
 // やめられるのは、自分で使い始めたカードのテキスト選択とコストだけ
-export const cancelPending = g => { if (g.pending && (g.pending.kind === 'cost' || (g.pending.kind === 'texts' && !g.pending.trigger))) g.pending = null; };
+export const cancelPending = g => { if (g.pending && ((g.pending.kind === 'cost' && !g.pending.trigger) || (g.pending.kind === 'texts' && !g.pending.trigger))) g.pending = null; };
 // 選択の候補（UIとbotの両方で使う）
 export function pendingItems(g) {
   const pd = g.pending; if (!pd || !pd.need) return [];
-  const [pi, z] = pd.kind === 'cost' ? [g.cur, 'hand'] : pd.src, P = g.ps[pi];
+  const [pi, z] = pd.kind === 'cost' ? [pd.who, 'hand'] : pd.src, P = g.ps[pi];
   return z === 'field' ? P.field.filter(f => !f.card.resist).map(f => f.card) : P[z].filter(c => c.uid !== pd.uid);
 }
 // 今、判断する番のプレイヤー（誘発や対象選択では、その人）

@@ -108,3 +108,13 @@ select.nameinput{width:100%}
 nav [data-fx]{font-size:12px;letter-spacing:0;padding:6px;color:var(--dim)}
 nav [data-fx][aria-pressed=true]{color:var(--gold)}
 @media(max-width:1120px){nav button{padding:5px;font-size:12px}nav{gap:3px;flex-wrap:wrap}header{padding:6px 12px}.brand{font-size:17px}}
+
+.rules{columns:2;column-gap:28px;line-height:1.6}
+.rules section{break-inside:avoid;margin:0 0 14px}
+.rules h3{margin:0 0 4px;color:var(--gold);font-size:14px}
+.rules ul,.rules ol{margin:0;padding-left:1.3em}.rules li{margin:3px 0}
+.rules .verbs{list-style:none;padding-left:0}
+.rulesbtn{display:block;margin-top:8px;padding:5px 12px;line-height:1.5}
+.modal:has(.rules){width:min(780px,100%)}
+.modal:has(.rules) .modalfoot{position:sticky;bottom:-24px;margin:0 -24px -24px;padding:12px 24px;background:var(--p);border-top:1px solid var(--line)}
+@media(max-width:760px){.rules{columns:1}}

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cfg, setCfg, DEF_CFG, costOf, cCost, autoName, T, F, A, AT, normalizeCard, deckProblem } from '../engine/rules.js';
 import { TEMPLATES } from '../engine/templates.js';
-import { createGame, me, opp, endTurn, tryPlay, chooseTexts, confirmPick, fireIdx, useTrigger, costP } from '../engine/game.js';
+import { createGame, me, opp, endTurn, tryPlay, chooseTexts, confirmPick, cancelPending, fireIdx, useTrigger, costP } from '../engine/game.js';
 import { VERBS } from '../engine/rules.js';
 import { simulate } from '../sim/simulate.js';
 
@@ -284,15 +284,26 @@ test('自分のターンのドローでは誘発しない（ターン開始・�
   assert.equal(p1.hand.filter(c => c.name === '誘発削り').length, 2);
 });
 
-test('相手のターン中に引かされたら誘発できる（コスト0）', () => {
+// 誘発で使い、コストは手札の一番上（選んだ順）で払う
+function fire(g, on) {
+  useTrigger(g, true);
+  if (g.pending?.kind === 'texts') chooseTexts(g, on || [g.pending.fi[0]]);
+  assert.equal(g.pending.kind, 'cost');
+  assert.equal(g.pending.need, 1);
+  g.pending.sel = [g.ps[g.pending.who].hand[0].uid]; confirmPick(g);
+}
+
+test('相手のターン中に引かされたら、手札を1枚払って誘発できる', () => {
   const { g, p1, p2 } = forceScene([AT('誘発削り', T('mill', 2))], 1, [F(1)]);
   use(g, p1, '誘い');
   assert.equal(g.pending.kind, 'trigger');
   assert.equal(g.pending.who, 1);
-  const before = p1.deck.length;
-  useTrigger(g, true);
-  assert.equal(p1.deck.length, before - 1); // 削る2は誘発なので半分（1枚）
-  assert.equal(p2.hand.some(c => c.name === '誘発削り'), false); // 手札から出て除外へ（コスト0）
+  const before = p1.deck.length, hand = p2.hand.length, grave = p2.grave.length;
+  fire(g);
+  assert.equal(p1.deck.length, before - 2);
+  assert.equal(p2.hand.length, hand - 2); // 誘発カード自身と、コストの1枚
+  assert.equal(p2.grave.length, grave + 1);
+  assert.equal(p2.hand.some(c => c.name === '誘発削り'), false); // 手札から出て除外へ
   assert.equal(p2.exile.at(-1).name, '誘発削り');
 });
 
@@ -313,9 +324,9 @@ test('誘発で使うと、誘発を付けたテキストだけ発動する', ()
   use(g, p1, '誘い');
   assert.equal(g.pending.kind, 'trigger');
   const deck = p1.deck.length, grave = p1.grave.length;
-  useTrigger(g, true);
-  assert.equal(p1.deck.length, deck - 1); // 削る2（誘発あり）は発動。誘発なので半分の1枚
-  assert.equal(p1.grave.length, grave + 1); // 削った1枚が墓地へ。墓地除外（誘発なし）は発動しない
+  fire(g);
+  assert.equal(p1.deck.length, deck - 2); // 削る2（誘発あり）は発動
+  assert.equal(p1.grave.length, grave + 2); // 削った2枚が墓地へ。墓地除外（誘発なし）は発動しない
 });
 
 test('削られて墓地へ行った誘発カードも、その場で誘発できる', () => {
@@ -331,8 +342,8 @@ test('削られて墓地へ行った誘発カードも、その場で誘発で�
   assert.equal(g.pending.zone, 'grave');
   assert.equal(p2.grave.length, 2); // 1枚目と、誘発カード（2枚目）まで削ったところで止まる
   const before = p1.deck.length;
-  useTrigger(g, true);
-  assert.equal(p1.deck.length, before - 1); // 削る2は誘発なので半分
+  fire(g);
+  assert.equal(p1.deck.length, before - 2);
   assert.equal(p2.exile.at(-1).name, '撃ち返し');
 });
 
@@ -391,13 +402,13 @@ test('誘発で引いたカードは、相手のターン中でも誘発しな�
   const { g, p1, p2 } = forceScene([AT('誘発補給', T('draw', 4)), AT('誘発削り', T('mill', 2)), AT('誘発削り', T('mill', 2))], 1, [F(3)]);
   use(g, p1, '誘い');
   assert.equal(g.pending.kind, 'trigger');
-  useTrigger(g, true); // 自分の「引く」で誘発カードを2枚引く
+  fire(g); // 自分の「引く」で誘発カードを2枚引く
   assert.equal(g.pending, null);
   assert.equal(p2.hand.filter(c => c.name === '誘発削り').length, 2);
 });
 
 // 盤面を直接組み立てる：P1は赤と青が場にあり、手札に「連撃」（青：2枚引かせる → 赤：3枚削る）。P1の山札は1枚
-// P2は赤が場にあり、山札4枚（一番上が誘発付きの「撃ち返し」＝削る2、誘発では1枚）
+// P2は赤が場にあり、山札4枚（一番上が誘発付きの「撃ち返し」＝削る2）
 function triggerScene() {
   const { g, p1, p2 } = forceScene([]);
   p1.hand.push({ ...A('連撃', T('force', 2), T('mill', 3)), uid: 'rg' }, ...p1.deck.splice(0, 4));
@@ -419,7 +430,7 @@ test('相手の「引かせる」の途中でも、引いた瞬間に誘発で�
   playRengeki(g, p1);
   assert.equal(g.pending.kind, 'trigger'); // 1枚目を引いた瞬間
   assert.equal(g.pending.who, 1);
-  useTrigger(g, true); // P1の最後の1枚を削る。「削る3」より先なので、P2の勝ち
+  fire(g); // P1の最後の1枚を削る。「削る3」より先なので、P2の勝ち
   assert.equal(g.winner, 1);
   assert.equal(p2.deck.length, 3);
 });
@@ -439,15 +450,23 @@ test('誘発テキストが2つ以上あるときは、どれか1つを選んで
   assert.ok(g.pending.single);
   const deck = p1.deck.length, hand = p1.hand.length;
   chooseTexts(g, [0, 1]); // 2つ選んでも、最初の1つだけ
-  assert.equal(p1.deck.length, deck - 1);
+  g.pending.sel = [p2.hand[0].uid]; confirmPick(g);
+  assert.equal(p1.deck.length, deck - 2);
   assert.equal(p1.hand.length, hand);
 });
 
-test('誘発で使うと、テキストの枚数は半分（切り上げ）', () => {
-  for (const [n, want] of [[1, 1], [2, 1], [3, 2], [4, 2]]) {
-    const { g, p1 } = forceScene([{ ...AT('撃ち返し', T('mill', n)), uid: 'hf' + n }], 1, [F(1)]);
-    use(g, p1, '誘い');
-    const d = p1.deck.length; useTrigger(g, true);
-    assert.equal(d - p1.deck.length, want, `削る${n}`);
-  }
+test('コストを払う手札がなければ、誘発は出ない（引かされたカード自身では払えない）', () => {
+  const { g, p1, p2 } = forceScene([AT('誘発削り', T('mill', 2))], 1, [F(1)]);
+  p2.hand = [];
+  use(g, p1, '誘い');
+  assert.equal(g.pending, null);
+  assert.deepEqual(p2.hand.map(c => c.name), ['誘発削り']);
+});
+
+test('誘発のコストは取り消せない（使うと決めたあとに戻れない）', () => {
+  const { g, p1 } = forceScene([AT('誘発削り', T('mill', 2))], 1, [F(1)]);
+  use(g, p1, '誘い');
+  useTrigger(g, true);
+  cancelPending(g);
+  assert.equal(g.pending.kind, 'cost');
 });
