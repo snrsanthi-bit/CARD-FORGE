@@ -6,9 +6,9 @@ import { tryPlay, endTurn } from '../engine/game.js';
 
 // あなたのデッキ（上から順に引く）。初期手札2枚＋1ターン目のドロー1枚に加えて、練習用に2枚（TUT_EXTRA）多く配る
 //  1〜5枚目：1ターン目の手札（赤の場・二刀・強襲・猛襲・赤の場）
-//  6枚目：3ターン目のドロー（強襲）／7枚目：相手に引かされる誘発（削る4、誘発では半分の2枚）／8枚目：5ターン目のドロー（赤の場。とどめのコスト）
+//  6枚目：3ターン目のドロー（強襲）／7枚目：相手に引かされる誘発（削る2。コストは強襲）／8枚目：5ターン目のドロー（赤の場。とどめのコスト）
 export const TUT_EXTRA = 2;
-export const TUT_P1 = [F(1), A('二刀', T('mill'), T('force')), A('強襲', T('mill')), A('猛襲', T('mill', 3)), F(1), A('強襲', T('mill')), AT('誘発・猛攻', T('mill', 4)),
+export const TUT_P1 = [F(1), A('二刀', T('mill'), T('force')), A('強襲', T('mill')), A('猛襲', T('mill', 3)), F(1), A('強襲', T('mill')), AT('誘発・連撃', T('mill', 2)),
   ...Array.from({ length: 13 }, () => F(1))];
 // 練習相手のデッキ（11枚。5ターン目にちょうど削り切れる枚数）
 export const TUT_P2 = [F(3), A('誘い', T('force')), F(3), ...Array.from({ length: 8 }, () => F(3))];
@@ -67,13 +67,13 @@ export const STEPS = [
     target: () => document.querySelector('[data-a=end]'), allow: { end: true },
     done: ({ G }) => G.pending && G.pending.kind === 'trigger' && G.pending.who === 0 },
   { part: 1, title: '誘発', view: 'play',
-    text: '相手に引かされたカードは<b>誘発</b>付きでした。誘発は、<b>相手の番に、相手の効果で山札から離れた瞬間</b>（引かされた・削られた・除外された）にコスト0で使えます。自分の番に引いたときは誘発しません。誘発で使うと、誘発を付けたテキストのうち1つだけが、<b>枚数半分</b>（切り上げ）で発動します。このカードは「削る4」なので、2枚削ります。<b>「誘発で使う」</b>を押しましょう。',
-    target: () => document.querySelector('.modal [data-a=trigY]'), allow: { trigger: true },
-    done: ({ G }) => inExile(G, '誘発・猛攻') },
+    text: '相手に引かされたカードは<b>誘発</b>付きでした。誘発は、<b>相手の番に、相手の効果で山札から離れた瞬間</b>（引かされた・削られた・除外された）に、<b>手札を1枚払って</b>使えます。自分の番に引いたときは誘発しません。<b>「誘発で使う」</b>を押して、コストには<b>「強襲」</b>を選びましょう。',
+    target: c => document.querySelector('.modal [data-a=trigY]') || c.pickEl('強襲'), allow: { trigger: true, pay: '強襲' },
+    done: ({ G }) => inExile(G, '誘発・連撃') },
   { part: 1, title: 'とどめ', view: 'play',
-    text: '相手の山札は残り1枚です。手札の<b>「強襲」</b>で削り切りましょう。コストには「赤の場」を選びます。',
+    text: '相手の山札は残り1枚です。さっきコストで払った<b>「強襲」が墓地にあります</b>。墓地から使って削り切りましょう。コストには「赤の場」を選びます。',
     wait: '相手の番です…',
-    target: c => document.querySelector('.modal') ? c.pickEl('赤の場') : c.cardEl('強襲'), allow: { play: [['hand', '強襲']], pay: '赤の場' },
+    target: c => document.querySelector('.modal') ? c.pickEl('赤の場') : c.cardEl('強襲', 'grave'), allow: { play: [['grave', '強襲']], pay: '赤の場' },
     done: ({ G }) => G.winner === 0 },
   { part: 1, title: '勝利！', view: 'play',
     text: 'おめでとうございます！ これで対戦の基本はおしまいです。<br>次は、自分のデッキを作ってみましょう。' },
@@ -103,6 +103,6 @@ export const STEPS = [
     target: () => document.querySelector('[data-a=openM][data-v=share]'),
     done: ({ S }) => S.modal === 'share' },
   { part: 3, title: 'おしまい', view: 'edit',
-    text: 'このURLを送ると、相手はあなたのデッキ（BOT）に挑めます。Xに投稿もできます。<br><b>デッキは20枚ちょうど</b>で対戦できます。チュートリアルはヘッダーの「遊び方」からいつでも見直せます。' },
+    text: 'このURLを送ると、相手はあなたのデッキ（BOT）に挑めます。Xに投稿もできます。<br><b>デッキは20枚ちょうど</b>で対戦できます。ルールはヘッダーの「ルール」、チュートリアルは「遊び方」からいつでも見直せます。' },
 ];
 export const PART_NAMES = { 1: '対戦の基本', 2: 'デッキ編集', 3: '共有' };

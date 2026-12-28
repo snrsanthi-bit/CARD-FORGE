@@ -6,11 +6,11 @@ export const HEX = { 1: '#D8433B', 2: '#8450C6', 3: '#2A7AD6' };
 export const TRIGGER_HEX = '#1B8A7A'; // 誘発の目印の色（場の色ではない）
 // 場のカードが出せる色
 export const COLORS = [1, 2, 3];
-// 誘発：攻撃カードに付けるキーワード。相手のターン中に、相手の効果で引かされたとき、その場でコスト0で使える（任意）。
+// 誘発：攻撃カードに付けるキーワード。相手のターン中に、相手の効果で引かされたとき、その場で手札を1枚払って使える（任意）。
 // 場の色の条件はない。中のテキストは場に色がある分だけ発動する。自分で使うときは、誘発を付けたテキスト1つにつきコスト+2
 
 // コストの数値。UIの「コストの数値」から書き換えられる（Object.assignで中身を更新する）
-export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 1, minAtk: 1, fieldDisc: 1, decay: true, trigHalf: true };
+export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 1, minAtk: 1, fieldDisc: 1, decay: true, trigPay: 1 };
 export const cfg = { ...DEF_CFG };
 export function setCfg(c) {
   const o = { ...DEF_CFG };
@@ -34,7 +34,7 @@ export const VERBS = {
 };
 
 // テキストに付けるキーワード。1つのテキストに付けられるのは「誘発」か「戻す」のどちらか片方だけ
-//   誘発（trig）：相手のターン中に相手の効果で山札から離れたとき、コスト0・枚数半分で使える
+//   誘発（trig）：相手のターン中に相手の効果で山札から離れたとき、手札を1枚（trigPay）払って使える。発動するのは誘発テキスト1つ
 //   戻す（ret）：そのテキストで実際に動かした枚数だけ、自分の除外から墓地へ（新しい順）。枚数のない「止める」には付けられない
 export const canRet = t => !!VERBS[t.v].count;
 
@@ -53,7 +53,7 @@ export const tCost = t => tUp(t);
 // idx：発動するテキストの番号。2つ目からはテキスト追加分もかかる
 // 場のカードの色：基本の1色＋足した色。場にある間、全部の色を同時に出す
 export const fieldColors = c => [...new Set([c.color, ...(c.adds || [])])].filter(k => COLORS.includes(k));
-// 自分で使うときは、発動するテキストのうち誘発1つにつき+2、戻す1つにつき+1。誘発で使うときは0
+// 自分で使うときは、発動するテキストのうち誘発1つにつき+2、戻す1つにつき+1。誘発で使うときはこの計算をせず、一律 trigPay 枚
 // costOf は最低コストを当てはめる前の値（場の軽減を引いてから最低1にするため）。表示や支払いには cCost／costP を使う
 // 場のカード：色を1色足すごとに+1（コストを払って1枚で済ませるか、タダで2枚置くかの選択）
 export const costOf = (c, idx) => c.type === 'field'
