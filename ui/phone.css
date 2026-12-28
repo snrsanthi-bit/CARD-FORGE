@@ -44,7 +44,7 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .side .hand .cards{--w:86px;overflow:visible}
 .fan{flex:0 1 calc(var(--w) + 6px);min-width:26px;height:100%;display:flex;align-items:center;transform-origin:50% 130%}
 .fan:last-child{flex-shrink:0;flex-basis:var(--w)}
-.side .card,.light .side .card{flex:0 0 var(--w);width:var(--w);height:100%;max-height:calc(var(--w)*1.42);min-height:0;background:radial-gradient(ellipse,#fffdf3,#f1deba);box-shadow:0 3px 7px #100407aa,inset 0 0 0 3px #fff4d9,inset 0 0 0 4px #b49258}
+.side .card,.light .side .card{flex:0 0 var(--w);width:var(--w);min-width:0;height:100%;max-height:calc(var(--w)*1.42);min-height:0;background:radial-gradient(ellipse,#fffdf3,#f1deba);box-shadow:0 3px 7px #100407aa,inset 0 0 0 3px #fff4d9,inset 0 0 0 4px #b49258}
 .side .card .effects{display:none}
 /* 重なっても左端だけで分かるように、コストを左上、名前をその下に置く */
 .side .cardtitle{flex-direction:column-reverse;justify-content:flex-end;align-items:flex-start;gap:2px;font:800 calc(12px*var(--fs))/1.16 var(--serif);padding:5px 6px 0 7px;width:100%}
@@ -52,7 +52,8 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .side .hand .cardtitle{font-size:calc(14px*var(--fs))}
 .side .cost{min-width:18px;height:18px;font-size:12px}
 .side .emblem{flex:1 1 0;min-height:0;font-size:24px;background:none;overflow:hidden}.side .hand .emblem{font-size:34px}
-.side .tag{bottom:4px;right:5px;font-size:calc(9px*var(--fs));padding:1px 3px}
+html[data-font-size=large] .side .card .emblem{display:grid} /* 盤面のカードは効果文を出さないので、絵柄を残す */
+.side .card .tag{margin:0 5px 4px;font-size:calc(9px*var(--fs));padding:1px 3px}
 .card.playable,.card.playable:hover{transform:none;outline:0}
 .side .card.playable{border:2px solid #fff1b6;box-shadow:0 0 11px #ffbf54,inset 0 0 0 2px #c68e41}
 .fan:has(.tut-hl){position:relative;z-index:2} /* 案内中のカードは、隣に隠れないよう手前に出す */

@@ -37,10 +37,11 @@ const turned = () => !!S.turn && small() && PORTRAIT.matches;
 // スマホの横画面のデッキ編集は2列（左に一覧、右に編集・確認・ルール）。チュートリアルは説明で幅を使うので1画面ずつ
 const two = () => small() && (LOW.matches || turned()) && !S.tut;
 // 文字の大きさ。CSSの --fs に倍率を渡すだけで、枠や余白は変えない
-const FONT = [['小', 1], ['中', 1.12], ['大', 1.25], ['特大', 1.4]], FONT_KEY = 'cardforge-font';
+const FONT = [['小', 1, 'small'], ['標準', 1.12, 'medium'], ['大', 1.4, 'large']], FONT_KEY = 'cardforge-font';
 let font = 1; try { font = Math.max(0, Math.min(FONT.length - 1, +(localStorage.getItem(FONT_KEY) ?? 1))) || 0; } catch (e) {}
-function setFont(i) { font = i; document.documentElement.style.setProperty('--fs', FONT[i][1]); try { localStorage.setItem(FONT_KEY, i); } catch (e) {} }
-document.documentElement.style.setProperty('--fs', FONT[font][1]);
+const applyFont = () => { const e = document.documentElement; e.style.setProperty('--fs', FONT[font][1]); e.dataset.fontSize = FONT[font][2]; };
+function setFont(i) { font = i; applyFont(); try { localStorage.setItem(FONT_KEY, i); } catch (e) {} }
+applyFont();
 // 全画面＋横向き。できる端末では本物の全画面と向きの固定を使い、できなければ盤面を回す
 async function toggleFull() {
   const el = document.documentElement, FULL_TIP = 'cardforge-full-tip';
@@ -229,10 +230,13 @@ function tutAfterRender() {
   if (coach) { const r = el && el.getBoundingClientRect(); coach.classList.toggle('left', !!(r && r.left + r.width / 2 > innerWidth / 2)); coach.classList.toggle('up', !!(small() && r && !document.querySelector('.modal') && r.top + r.height / 2 > innerHeight / 2)); }
 }
 
+// PCのヘッダーの「A A ▾」（スマホは☰の中）。開いている間は S.menu が 'font'
+const fontH=()=>{const on=S.menu==='font';return`<div class="font-size"><button type="button" class="font-sizetrigger" data-a="fontMenu" aria-label="文字サイズを変更（今は${FONT[font][0]}）" title="文字サイズを変更" aria-expanded="${on}" aria-controls="font-menu"><span class="small-a">A</span><span class="large-a">A</span><span class="arrow">▾</span></button>${on?`<div id="font-menu" class="font-sizemenu"><p>文字サイズ</p>${FONT.map(([l,k],i)=>`<button type="button" data-a="font" data-i="${i}" aria-pressed="${i===font}" style="font-size:${Math.round(14.3*k)}px">${l}</button>`).join('')}</div>`:''}</div>`};
+const fontFocus=()=>document.querySelector('.font-sizetrigger')?.focus();
 function headerH(){
  const tab=(v,ic,l)=>`<button type="button" data-a="tab" data-v="${v}" aria-label="${l}" class="${S.view===v?'current':''}">${ic}<span class="tx"> ${small()?l.replace('デッキ',''):l}</span></button>`;
  const theme='<button type="button" data-a="theme" aria-label="明るさを切り替え" title="明るさを切り替え">◐',tut='<button type="button" data-a="tutStart" aria-label="遊び方">？<span class="tx"> 遊び方</span></button>';
- if(!small())return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav>${controls()}${tab('edit','▤','デッキ編集')}${tab('play','⚔','対戦')}<button type="button" data-a="rules"${S.view==='edit'?` class="${S.dock?'current':''}" aria-pressed="${S.dock}"`:''}>☰ ルール</button>${tut}<button type="button" data-a="font" data-i="${(font+1)%FONT.length}" aria-label="文字の大きさ（今は${FONT[font][0]}）" title="文字の大きさ">文字 ${FONT[font][0]}</button>${theme}</button></nav></header>`;
+ if(!small())return`<header><div class="brand">CARD FORGE<small>THE MIDNIGHT CLUB</small></div><nav>${controls()}${tab('edit','▤','デッキ編集')}${tab('play','⚔','対戦')}<button type="button" data-a="rules"${S.view==='edit'?` class="${S.dock?'current':''}" aria-pressed="${S.dock}"`:''}>☰ ルール</button>${tut}${fontH()}${theme}</button></nav></header>`;
  // スマホ：対戦中はターンの表示と操作もここに並べ、設定は☰にまとめる
  const inplay=S.view==='play'&&G;
  return`<header><nav>${tab('edit','▤','デッキ編集')}${tab('play','⚔','対戦')}${tut}</nav>${inplay?turnH():''}<div class="tools"><button type="button" class="${S.turn||document.fullscreenElement?'current':''}" data-a="full" aria-label="全画面・横向き">⛶</button>${inplay?`<button type="button" data-a="slog">ログ</button><button type="button" data-a="undo" aria-label="元に戻す"${hist.length?'':' disabled'}>↶</button>`:''}</div><button type="button" class="menubtn" data-a="menu" aria-expanded="${!!S.menu}" aria-label="メニュー">☰</button>${S.menu?`<div class="menu"><button type="button" data-a="rules">ルールを見る</button>${inplay?'<button type="button" data-a="openM" data-v="setup">対戦設定</button>':''}<b>表示とサウンド</b>${controls().replace('<input','<label>BGM 音量<input')+'</label>'}<div class="fontrow"><span>文字</span>${FONT.map(([l],i)=>`<button type="button" data-a="font" data-i="${i}" aria-pressed="${i===font}">${l}</button>`).join('')}</div>${theme}　明るさを切り替え</button>${inplay?viewOpts():''}</div>`:''}</header>`;
@@ -433,9 +437,10 @@ function act(a,d){
  if(a==='closeZ'){S.zoom=null;return render()}
  if(a==='slog'){S.slog=!S.slog;return render()}
  if(a==='full'){toggleFull();return}
+ if(a==='fontMenu'){S.menu=S.menu==='font'?false:'font';render();return S.menu?document.querySelector('.font-sizemenu [aria-pressed=true]')?.focus():fontFocus()}
  if(a==='menu'){S.menu=!S.menu;return render()}
  if(a!=='theme'&&a!=='font')S.menu=false;
- if(a==='font'){setFont(+d.i);return render()}
+ if(a==='font'){const pc=S.menu==='font';if(pc)S.menu=false;setFont(+d.i);render();return pc?fontFocus():undefined}
  if(a==='page'){S.page=d.v;S.move=null;return render()}
  if(a==='move'){S.move=S.sel;return render()}
  if(a==='moveX'){S.move=null;return render()}
@@ -535,11 +540,13 @@ function setField(el){
  sync(c);persist();render();
 }
 // ☰は、外を押したら閉じるだけ（下にあるものは押さない）
-document.addEventListener('click',e=>{if(S.menu&&!e.target.closest('.menu,.menubtn')){e.stopImmediatePropagation();e.preventDefault();S.menu=false;render()}},true);
+// 文字サイズのメニューは、外を押したら閉じて、押したものはそのまま効かせる
+document.addEventListener('click',e=>{if(S.menu==='font'&&!e.target.closest('.font-size')){S.menu=false;document.querySelector('.font-sizemenu')?.remove();document.querySelector('.font-sizetrigger')?.setAttribute('aria-expanded','false');schedule()}},true);
+document.addEventListener('click',e=>{if(S.menu===true&&!e.target.closest('.menu,.menubtn')){e.stopImmediatePropagation();e.preventDefault();S.menu=false;render()}},true);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;if(b.tagName==='INPUT'&&b.type==='checkbox'){act(b.dataset.a,b.dataset);return}e.preventDefault();act(b.dataset.a,b.dataset)});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.f)setField(t)});
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'){if(S.menu){S.menu=false;render()}else if(S.rules){S.rules=false;render()}else if(S.zoom){S.zoom=null;render()}else if(G&&G.pending&&G.pending.kind!=='pick'&&!isBot(actor(G))){cancelPending(G);render()}else if(S.modal&&S.modal!=='seen'){S.modal=null;render()}return}
+ if(e.key==='Escape'){if(S.menu){const pc=S.menu==='font';S.menu=false;render();if(pc)fontFocus()}else if(S.rules){S.rules=false;render()}else if(S.zoom){S.zoom=null;render()}else if(G&&G.pending&&G.pending.kind!=='pick'&&!isBot(actor(G))){cancelPending(G);render()}else if(S.modal&&S.modal!=='seen'){S.modal=null;render()}return}
  const t=e.target;if((e.key==='Enter'||e.key===' ')&&t.getAttribute&&t.getAttribute('role')==='button'&&t.dataset.a){e.preventDefault();act(t.dataset.a,t.dataset)}
 });
 /* デッキトラックのドラッグで並べ替え */
