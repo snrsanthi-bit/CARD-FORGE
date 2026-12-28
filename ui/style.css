@@ -214,3 +214,9 @@ html[data-font-size=large] .board .card{--cw:102px}html[data-font-size=large] .b
 .board .card:not(.back){--cw:112px}html[data-font-size=large] .board .card:not(.back){--cw:112px}
 .board>.top.hidehand:has(.botbadge) .zones{grid-template-rows:minmax(0,.36fr) minmax(0,1fr)}
 }
+
+/* フレンド戦 */
+.frstat{margin:0 0 12px;padding:9px 12px;border-left:3px solid var(--gold);background:#e1be7c1f}.frstat.bad{border-color:var(--red);background:#d8433b22}.frstat.ok{border-color:#5fae7a;background:#5fae7a22}
+.frrow{display:flex;justify-content:space-between;gap:12px;padding:8px 2px;border-bottom:1px solid var(--line)}.frrow b{color:var(--dim);font-weight:400}.frrow b.ok{color:var(--gold);font-weight:700}
+.friendblock .flex{justify-content:space-between;flex-wrap:nowrap}.friendblock button{white-space:nowrap}
+.netbar{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:17;max-width:92%;padding:8px 16px;border:1px solid var(--gold);border-radius:4px;background:#5a1a22;color:#fff3df;font-size:calc(13px*var(--fs));box-shadow:0 6px 20px #0008}

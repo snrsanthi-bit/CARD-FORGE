@@ -23,12 +23,13 @@ export function log(g, m) {
 /**
  * 対戦を始める。
  * seats: [{ deckName, cards, ctl: 'human' | 'bot' }, …] の2人分
+ * 席に name を渡すとログの呼び名になり、id を渡すとカードの uid が「id＋並び順」に固定される（フレンド戦で、2台のカードを同じ名前で呼ぶため）
  * rng: 乱数（テストで固定するため差し替え可能）
  */
 export function createGame(seats, { rng = Math.random, first } = {}) {
   const ps = seats.map((s, i) => ({
-    name: 'P' + (i + 1), deckName: s.deckName, ctl: s.ctl === 'bot' ? 'bot' : 'human',
-    deck: clone(s.cards).map(c => (c.uid = uid(), c)), hand: [], grave: [], exile: [], field: [],
+    name: s.name || 'P' + (i + 1), deckName: s.deckName, ctl: s.ctl === 'bot' ? 'bot' : 'human',
+    deck: clone(s.cards).map((c, k) => (c.uid = s.id ? s.id + k : uid(), c)), hand: [], grave: [], exile: [], field: [],
   }));
   ps.forEach(p => p.hand.push(...p.deck.splice(0, 2)));
   if (first == null) first = rng() < 0.5 ? 0 : 1;
@@ -311,3 +312,10 @@ export function pendingItems(g) {
 }
 // 今、判断する番のプレイヤー（誘発や対象選択では、その人）
 export const actor = g => g.winner == null && g.pending && g.pending.who != null ? g.pending.who : g.cur;
+// 降参する。いつでもできる（who = 降参した席）
+export function concede(g, who) {
+  if (g.winner != null) return false;
+  log(g, `${g.ps[who].name}が降参した`);
+  g.pending = null; g.res = null; g.start = []; g.winner = 1 - who; g.concede = true;
+  return true;
+}

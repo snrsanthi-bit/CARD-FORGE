@@ -236,7 +236,7 @@ function paint(game, playing) {
   if (!sides.every(Boolean)) return;
   const trigger2 = game.pending?.kind === "trigger" && game.pending !== old.pending;
   if (old.turn !== game.turn && !trigger2 && game.winner == null) {
-    callout(board.querySelector(".actions") || board, "P" + (game.cur + 1) + "   /   TURN " + game.turn, gold, true);
+    callout(board.querySelector(".actions") || board, (game.net ? (game.cur ? "相手のターン" : "あなたのターン") : "P" + (game.cur + 1)) + "   /   TURN " + game.turn, gold, true);
     rustle(true);
   }
   game.ps.forEach((p, i) => {
