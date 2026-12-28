@@ -25,10 +25,10 @@ test('テンプレートはすべて、コードにして戻すと同じデッ�
 });
 
 test('誘発・修飾・色を足した場・自由記述の名前も戻る', () => {
-  const deck = { name: 'テスト', cards: [F(1, { adds: [3], resist: true }), AT('', T('mill', 3), T('lock', 1, { period: 'long' })), A('わたしの切り札', T('gexile', 2, { sel: 'any' }), { ...T('draw', 4), ret: true })] };
+  const deck = { name: 'テスト', cards: [F(1, { adds: [3], resist: true }), F(1, { adds: [3], resist: true, fx: 'disc' }), F(2, { fx: 'abil' }), AT('', T('mill', 3), T('lock', 1, { period: 'long' })), A('わたしの切り札', T('gexile', 2, { sel: 'any' }), { ...T('draw', 4), ret: true })] };
   const d = decodeDeck(encodeDeck(deck));
   assert.deepEqual(strip(d.cards), strip(deck.cards));
-  assert.equal(d.cards[2].name, 'わたしの切り札');
+  assert.equal(d.cards[4].name, 'わたしの切り札');
 });
 
 test('URLを丸ごと貼っても読める', () => {

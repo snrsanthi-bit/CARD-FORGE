@@ -19,7 +19,7 @@ export const LEVELS = {
 // シード付き乱数（試しの対戦ごとに変える）
 function rngOf(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
 const clone = g => { const r = g.rng; g.rng = null; const log = g.log; g.log = []; const c = JSON.parse(JSON.stringify(g)); g.rng = r; g.log = log; return c; };
-const key = c => JSON.stringify([c.type, c.color, c.adds, c.resist, c.texts]);
+const key = c => JSON.stringify([c.type, c.color, c.adds, c.resist, c.fx, c.texts]);
 let uc = 1;
 const reuid = c => ({ ...JSON.parse(JSON.stringify(c)), uid: 'z' + (uc++).toString(36) });
 

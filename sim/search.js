@@ -35,19 +35,21 @@ export function duel(a, b, seed = 7) {
 
 // ---- 変異 ----
 const ATK_VERBS = Object.keys(VERBS);
+const FX = [undefined, 'disc', 'abil'];
 const pick = (r, xs) => xs[Math.floor(r() * xs.length)];
 function randText(r) {
   const v = pick(r, ATK_VERBS), V = VERBS[v];
   return T(v, V.count ? 1 + Math.floor(r() * 4) : 1, { sel: V.sel && r() < 0.3 ? 'any' : 'new', period: V.period && r() < 0.5 ? 'long' : 'short' });
 }
 function randCard(r) {
-  if (r() < 0.3) { const c = 1 + Math.floor(r() * 3); return F(c, { adds: [1, 2, 3].filter(k => k !== c && r() < 0.25) }); }
+  if (r() < 0.3) { const c = 1 + Math.floor(r() * 3); return F(c, { adds: [1, 2, 3].filter(k => k !== c && r() < 0.25), fx: pick(r, FX) }); }
   const k = r() < 0.75 ? 1 : 2, texts = Array.from({ length: k }, () => randText(r));
   return r() < 0.2 ? AT('', ...texts) : A('', ...texts);
 }
 function tweak(r, c) {
   c = JSON.parse(JSON.stringify(c));
   if (c.type === 'field') {
+    if (r() < 0.35) return normalizeCard({ ...c, fx: pick(r, FX), auto: true }); // 効果：なし・軽減・能力
     if (r() < 0.5) c.color = 1 + Math.floor(r() * 3);
     else { const k = 1 + Math.floor(r() * 3); c.adds = c.adds.includes(k) ? c.adds.filter(x => x !== k) : [...c.adds, k]; }
     return normalizeCard({ ...c, auto: true });

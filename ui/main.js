@@ -1,5 +1,5 @@
 // 画面・操作・保存。ルールは engine/、botは bot/ にある。
-import { COL, CJ, HEX, TRIGGER_HEX, COLORS, fieldColors, VERBS, cfg, tReq, tUp, tCost, cCost, autoName, sync, T, F, A, deckProblem, DECK_SIZE, normalizeCard, canRet } from '../engine/rules.js';
+import { COL, CJ, HEX, TRIGGER_HEX, COLORS, fieldColors, VERBS, cfg, tReq, tUp, tCost, cCost, autoName, sync, T, F, A, deckProblem, DECK_SIZE, normalizeCard, canRet, FIELD_FX, ABIL, ABIL_SHORT, fxText } from '../engine/rules.js';
 import { TEMPLATES } from '../engine/templates.js';
 import { hooks, createGame, me, opp, avail, ok, nowCost, canPay, endTurn, tryPlay, chooseTexts, confirmPick, cancelPending, pendingItems, actor, useTrigger } from '../engine/game.js';
 import { botStep } from '../bot/bot.js';
@@ -90,13 +90,13 @@ const kwCost=t=>t.trig?cfg.trigger:t.ret?cfg.ret:0;
 const pad=i=>String(i).padStart(2,'0');
 const orbs=ks=>ks.map(k=>`<i class="orb" style="--c:${k==='R'?'conic-gradient(#D8433B,#8450C6,#2A7AD6,#D8433B)':k==='T'?TRIGGER_HEX:HEX[k]}"></i>`).join('');
 const cardColors=c=>c.type==='field'?fieldColors(c):[...new Set((c.texts||[]).flatMap(tReq))];
-const fieldDesc=c=>fieldColors(c).map(k=>CJ[k]).join('と')+'を出す'+(c.resist?'／ロック無効':'');
+const fieldDesc=c=>fieldColors(c).map(k=>CJ[k]).join('と')+'を出す'+(c.resist?'／ロック無効':'')+(c.fx?'／'+fxText(c):'');
 const effText=c=>c.type==='field'?fieldDesc(c):(c.texts||[]).map(t=>VERBS[t.v].d(t)).join(' / ');
 function cardH(c,o={}){
  if(o.back)return'<div class="card back" role="img" aria-label="裏向きのカード"></div>';
  const cs=cardColors(c),stripe=cs.length>1?'linear-gradient(90deg,'+cs.map(k=>HEX[k]).join(',')+')':(HEX[cs[0]]||'#8a8270');
  const p=o.p,cost=p&&c.type!=='field'?nowCost(p,c):cCost(c);
- const eff=c.type==='field'?`${orbs(fieldColors(c))} ${fieldDesc(c)}`:(c.texts||[]).map(t=>`<div class="effect${t.trig?' trig':''}${p&&!ok(p,tReq(t))?' faded':''}">${orbs(t.trig?[...tReq(t),'T']:tReq(t))}<span>${t.trig?'［誘発］':t.ret?'［戻す］':''}${esc(VERBS[t.v].d(t))}</span></div>`).join('');
+ const eff=c.type==='field'?`<div class="effect">${orbs(fieldColors(c))}<span>${c.fx?(c.fx==='abil'?ABIL_SHORT[c.color]:`${CJ[c.color]}のカードが${cfg.fieldDisc}安い`):fieldColors(c).map(k=>CJ[k]).join('と')+'を出す'}${c.resist?'／ロック無効':''}</span></div>`:(c.texts||[]).map(t=>`<div class="effect${t.trig?' trig':''}${p&&!ok(p,tReq(t))?' faded':''}">${orbs(t.trig?[...tReq(t),'T']:tReq(t))}<span>${t.trig?'［誘発］':t.ret?'［戻す］':''}${esc(VERBS[t.v].d(t))}</span></div>`).join('');
  const cls='card'+(o.cls?' '+o.cls:''),st=`--suit:${HEX[cs[0]]||'#8a8270'};--stripe:${stripe}`,ti=`${esc(c.name)}｜${esc(effText(c))}`;
  const inner=`<div class="stripe"></div><div class="cardtitle"><span>${esc(c.name)}</span>${cost?`<span class="cost">${cost}</span>`:''}</div><div class="emblem" aria-hidden="true">${c.type==='field'?'♦':GLY[cs[0]]||'◇'}</div><div class="effects">${eff}</div>${o.tag||''}`;
  return o.a?`<button type="button" class="${cls}" style="${st}" title="${ti}" data-a="${o.a}" ${o.data||''}>${inner}</button>`:`<div class="${cls}" style="${st}" title="${ti}">${inner}</div>`;
@@ -113,9 +113,10 @@ function rulesH(){
  return modalH('ルール',`<div class="rules">
  ${sec('勝ち方',['相手の山札を0枚にしたら<b>勝ち</b>','自分の山札が0枚になったら<b>負け</b>'])}
  ${sec('始め方',[`デッキは${DECK_SIZE}枚ちょうど`,'シャッフルしない。並べた順に上から引く','初期手札は上から2枚。先攻はコイントスで決まる'])}
- ${sec('ターンの流れ',['自分の墓地の一番古い1枚を除外','1枚引く（必ず引く）','カードを使う（場のカードも攻撃カードも、何枚でも）','ターンエンド'],'ol')}
+ ${sec('ターンの流れ',['自分の墓地の一番古い1枚を除外','場の能力が働く','1枚引く（必ず引く）','カードを使う（場のカードも攻撃カードも、何枚でも）','ターンエンド'],'ol')}
  ${sec('カードの使い方',['手札からも墓地からも使える','場のカードは場に残り、色を出す','攻撃カードは、場に色が揃っているテキストだけ発動する','使った攻撃カードは除外される'])}
- ${sec('コスト',['右上の数字の枚数だけ、手札を墓地へ送る','墓地のカードでは払えない',`攻撃カードは最低${cfg.minAtk}`,'発動するテキストの分だけ払う',`同じ色の場が2枚以上あると、その色を使うカードは${cfg.fieldDisc}安い`])}
+ ${sec('コスト',['右上の数字の枚数だけ、手札を墓地へ送る','墓地のカードでは払えない',`攻撃カードは最低${cfg.minAtk}`,'発動するテキストの分だけ払う',`軽減の場があると、その色を使うカードが${cfg.fieldDisc}安い`])}
+ ${sec('場の効果',[`場のカードには、軽減か能力のどちらか1つを付けられる（+${cfg.fieldFx}）`,'<b>軽減</b>：その色を使うカードが安くなる','<b>能力</b>：自分のターン開始時に、色ごとの効果が起きる',...COLORS.map(k=>`${orbs([k])} ${CJ[k]}：${ABIL[k]}`),'同じ色の同じ効果は、何枚置いても1回分','止められている間は、色も効果も働かない'])}
  ${sec('誘発',['相手のターン中に、相手の効果で山札から離れたとき（引かされた・削られた・除外された）、その場で使える',`コストは手札${cfg.trigPay}枚。払えなければ使えない`,'発動するのは、誘発を付けたテキストのうち1つだけ','使うかどうかは自由'])}
  ${sec('戻す',['そのテキストで動かした枚数だけ、自分の除外から墓地へ戻す（新しい順）'])}
  <section><h3>効果と必要な色</h3><ul class="verbs">${verbs}</ul></section></div>`,'<button type="button" class="primary" data-a="closeRules">閉じる</button>');
@@ -307,7 +308,7 @@ function editH(){
  if(c&&ro){edit=`<section class="pane"><h2>カード編集 <small class="subtitle">SLOT ${pad(S.sel+1)}</small></h2><p class="subtitle">テンプレートのカードは編集できません。「コピーしてマイデッキにする」と、このデッキを元に自由に編集できます。</p><div class="block"><b>${esc(c.name)}</b><p>${esc(effText(c))}</p></div></section>`}
  else if(c){
   let body;
-  if(c.type==='field')body=`<div class="block"><p>色を選択</p><div class="chips">${COLORS.map(k=>`<button type="button" class="chip${c.color===k?' current':''}" data-a="swatch" data-c="${k}">${orbs([k])}${CJ[k]}（${COL[k]}）</button>`).join('')}</div><p>色を足す（1色ごとに+${cfg.addColor}。足した色も同時に出す）</p><div class="chips">${COLORS.filter(k=>k!==c.color).map(k=>{const on=(c.adds||[]).includes(k);return`<button type="button" class="chip${on?' current':''}" data-a="addColor" data-c="${k}" aria-pressed="${on}">${on?'✓ ':'+ '}${orbs([k])}${CJ[k]}</button>`}).join('')}</div><label><input type="checkbox" id="f-rs" data-f="resist"${c.resist?' checked':''}> ロックが効かない（+${cfg.resist}）</label></div>`;
+  if(c.type==='field')body=`<div class="block"><p>色を選択</p><div class="chips">${COLORS.map(k=>`<button type="button" class="chip${c.color===k?' current':''}" data-a="swatch" data-c="${k}">${orbs([k])}${CJ[k]}（${COL[k]}）</button>`).join('')}</div><p>色を足す（1色ごとに+${cfg.addColor}。足した色も同時に出す）</p><div class="chips">${COLORS.filter(k=>k!==c.color).map(k=>{const on=(c.adds||[]).includes(k);return`<button type="button" class="chip${on?' current':''}" data-a="addColor" data-c="${k}" aria-pressed="${on}">${on?'✓ ':'+ '}${orbs([k])}${CJ[k]}</button>`}).join('')}</div><label><input type="checkbox" id="f-rs" data-f="resist"${c.resist?' checked':''}> ロックが効かない（+${cfg.resist}）</label></div><div class="block"><p>効果（どれか1つ）</p><div class="chips">${[['','ノーマル'],...Object.entries(FIELD_FX).map(([k,n])=>[k,`${n}（+${cfg.fieldFx}）`])].map(([k,l])=>`<button type="button" class="chip${(c.fx||'')===k?' current':''}" data-a="fx" data-k="${k}" aria-pressed="${(c.fx||'')===k}">${l}</button>`).join('')}</div><p class="subtitle"><b>軽減</b>：${fxText({...c,fx:'disc'})}。</p><p class="subtitle"><b>能力</b>：${fxText({...c,fx:'abil'})}。</p><p class="subtitle">同じ色の同じ効果は、何枚置いても1回分です。${(c.adds||[]).length?`効果が働くのは、基本の色（${CJ[c.color]}）だけです。`:''}</p></div>`;
   else body=c.texts.map((t,j)=>{const V=VERBS[t.v];return`<div class="block"><div class="blockhead"><b>テキスト ${j+1}</b><span>${j?`追加+${cfg.addText}・`:''}修飾+${tUp(t)}${t.trig?`・誘発+${cfg.trigger}`:t.ret?`・戻す+${cfg.ret}`:''} ＝ +${(j?cfg.addText:0)+tCost(t)+kwCost(t)} ${c.texts.length>1?`<button type="button" data-a="delT" data-j="${j}" aria-label="テキスト${j+1}を削除" style="padding:2px 7px">×</button>`:''}</span></div>
    <div class="chips">${Object.entries(VERBS).map(([k,v])=>`<button type="button" class="chip${t.v===k?' current':''}" data-a="verb" data-j="${j}" data-k="${k}" aria-pressed="${t.v===k}">${orbs(v.colors)}${v.name}</button>`).join('')}</div>
    ${V.count?`<div class="step">枚数 <button type="button" data-a="cnt" data-j="${j}" data-d="-1" aria-label="枚数を減らす"${t.n<=1?' disabled':''}>−</button><b>${t.n}</b><button type="button" data-a="cnt" data-j="${j}" data-d="1" aria-label="枚数を増やす"${t.n>=4?' disabled':''}>＋</button></div>`:''}
@@ -339,7 +340,7 @@ function render(){
 }
 
 /* ================= 操作 ================= */
-const MUT=['up','down','dup','del','addF','addA','allAuto','kind','verb','kw','cnt','swatch','addColor','addT','delT','autoName'];
+const MUT=['up','down','dup','del','addF','addA','allAuto','kind','verb','kw','cnt','swatch','addColor','fx','addT','delT','autoName'];
 const NEEDS_GAME=['play','end','undo','pick','tog','ok','cancel','trigY','trigN','exile','logT'];
 function act(a,d){
  if(a==='rules'){S.rules=true;return render()}
@@ -368,6 +369,7 @@ function act(a,d){
  case'kw':{const c=edc(),t=c.texts[+d.j];delete t.trig;delete t.ret;if(d.k)t[d.k]=true;sync(c);break}
  case'cnt':{const c=edc(),t=c.texts[+d.j];t.n=Math.min(4,Math.max(1,(t.n||1)+ +d.d));sync(c);break}
  case'swatch':{const c=edc();c.color=+d.c;c.adds=(c.adds||[]).filter(k=>k!==c.color);sync(c);break}
+ case'fx':{const c=edc();if(d.k)c.fx=d.k;else delete c.fx;sync(c);break}
  case'addColor':{const c=edc(),k=+d.c;c.adds=c.adds||[];c.adds=c.adds.includes(k)?c.adds.filter(x=>x!==k):[...c.adds,k];sync(c);break}
  case'addT':edc().texts.push(T('mill'));sync(edc());break;
  case'delT':edc().texts.splice(+d.j,1);sync(edc());break;

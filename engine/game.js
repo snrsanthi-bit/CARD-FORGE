@@ -54,13 +54,14 @@ export function ok(p, req) {
   return d <= r;
 }
 export const fireIdx = (p, c) => (c.texts || []).map((t, i) => ok(p, tReq(t)) ? i : -1).filter(i => i >= 0);
-// 場の重ねがけ：同じ色の場が2枚以上ある色を、発動するテキストが使うなら、その色1つにつきコスト-1。攻撃カードは最低1
-// 止められている場は数えない。色を足した場は、足した色にも1枚ずつ数える
+// 場の効果 fx（'disc' 軽減／'abil' 能力）が、基本の色 k で働いているか。何枚あっても1回分。止められている場は働かない
+export const fxOn = (p, fx, k) => p.field.some(f => !f.lock && f.card.fx === fx && f.card.color === k);
+// 軽減：軽減の場がある色を、発動するテキストが使うなら、その色1つにつきコスト-1。攻撃カードは最低1
 export function costP(p, c, idx) {
   const base = costOf(c, idx);
   if (c.type === 'field') return base;
-  const [have] = avail(p), cols = new Set(idx.flatMap(i => tReq(c.texts[i])));
-  let d = 0; for (const k of cols) if ((have[k] || 0) >= 2) d += cfg.fieldDisc;
+  const cols = new Set(idx.flatMap(i => tReq(c.texts[i])));
+  let d = 0; for (const k of cols) if (fxOn(p, 'disc', k)) d += cfg.fieldDisc;
   return Math.max(cfg.minAtk, base - d);
 }
 export const nowCost = (p, c, only) => c.type === 'field' ? cCost(c) : costP(p, c, only || fireIdx(p, c));
@@ -109,17 +110,33 @@ function drawSome(g, d) {
 }
 
 // ---- ターン ----
-// ターン開始：墓地の一番古いカードを除外 → 1枚ドロー（必須）。最後の1枚を引いて山札が0枚になったら負け
+// ターン開始：墓地の一番古いカードを除外 → 場の能力（赤 → 紫） → ドロー（必須。青の能力があれば1枚多く）。山札が0枚になったら負け
+// 能力で相手の誘発が割り込むことがあるので、残りの手順を g.start に置き、解決が済んだら続きから進める
 function startTurn(g) {
   const p = me(g);
   if (cfg.decay && p.grave.length) { const c = p.grave.shift(); p.exile.push(c); log(g, `墓地の一番古い「${c.name}」を除外（膠着対策）`); }
-  g.drew = true;
-  if (p.deck.length) {
-    log(g, `1枚ドロー（残り山札 ${p.deck.length - 1}）`);
-    const d = { who: g.cur, left: 1, done: 0, why: null };
-    if (drawSome(g, d) === 'wait') { g.res = [{ card: null, owner: g.cur, draw: d }]; return; } // 誘発の判断を待つ
+  g.drew = true; g.start = ['red', 'purple', 'draw'];
+  runStart(g);
+}
+function runStart(g) {
+  const p = me(g), o = opp(g);
+  // 相手の山札を1枚動かす。誘発の判断を待つなら true
+  const hit = d => { d = { who: 1 - g.cur, left: 1, done: 0, ...d }; if (drawSome(g, d) !== 'wait') return false; g.res = [{ card: null, owner: g.cur, draw: d }]; return true; };
+  while (g.start.length && g.winner == null) {
+    const s = g.start.shift();
+    if (s === 'red' && fxOn(p, 'abil', 1) && o.deck.length) {
+      log(g, '赤の場の能力'); if (hit({ why: 'mill', to: 'grave' })) return;
+    } else if (s === 'purple' && fxOn(p, 'abil', 2)) {
+      log(g, '紫の場の能力');
+      if (o.grave.length) { const c = o.grave.shift(); o.exile.push(c); log(g, `  ${o.name}の墓地の一番古い「${c.name}」を除外`); }
+      else if (o.deck.length && hit({ why: 'bexile', to: 'exile', from: 'bottom' })) return;
+    } else if (s === 'draw' && p.deck.length) {
+      const n = Math.min(p.deck.length, fxOn(p, 'abil', 3) ? 2 : 1);
+      log(g, `${n}枚ドロー（残り山札 ${p.deck.length - n}）${n > 1 ? '：青の場の能力' : ''}`);
+      drawSome(g, { who: g.cur, left: n, done: 0, why: null });
+    }
+    checkLO(g);
   }
-  checkLO(g);
 }
 export function endTurn(g) {
   if (g.winner != null || g.pending || g.res) return;
@@ -163,8 +180,12 @@ function doPlay(g, z, u, costs, only) {
 }
 const pushFrame = (g, card, owner, only) => { (g.res = g.res || []).push({ card, owner, i: 0, only, draw: null }); };
 
-// スタックの一番上から順に解決する。誘発や対象選択で止まったら抜け、選択が済んだらまた呼ばれる
 function resolve(g) {
+  resolveStack(g);
+  if (g.winner == null && !g.pending && !g.res && g.start && g.start.length) runStart(g); // ターン開始の途中だったら続きへ
+}
+// スタックの一番上から順に解決する。誘発や対象選択で止まったら抜け、選択が済んだらまた呼ばれる
+function resolveStack(g) {
   while (g.res && g.res.length) {
     const fr = g.res[g.res.length - 1];
     if (fr.draw) {
@@ -176,7 +197,7 @@ function resolve(g) {
       const P = g.ps[fr.owner], k = Math.min(fr.moved - fr.retFrom, P.exile.length); fr.retFrom = null;
       if (k > 0) { P.grave.push(...P.exile.splice(P.exile.length - k)); log(g, `  戻す：除外から${k}枚を墓地へ`); }
     }
-    if (!fr.card) { g.res.pop(); continue; } // ターン開始のドローだけの枠
+    if (!fr.card) { g.res.pop(); continue; } // 場の能力で山札を動かしただけの枠
     if (checkLO(g)) return;
     const p = g.ps[fr.owner], o = g.ps[1 - fr.owner];
     if (fr.i < fr.card.texts.length) {
