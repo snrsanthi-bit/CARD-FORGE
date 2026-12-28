@@ -236,7 +236,7 @@ function paint(game, playing) {
   if (!sides.every(Boolean)) return;
   const trigger2 = game.pending?.kind === "trigger" && game.pending !== old.pending;
   if (old.turn !== game.turn && !trigger2 && game.winner == null) {
-    callout(board.querySelector(".actions"), "P" + (game.cur + 1) + "   /   TURN " + game.turn, gold, true);
+    callout(board.querySelector(".actions") || board, "P" + (game.cur + 1) + "   /   TURN " + game.turn, gold, true);
     rustle(true);
   }
   game.ps.forEach((p, i) => {
@@ -259,10 +259,10 @@ function paint(game, playing) {
     }
     if (draws) {
       rustle();
-      animate(side.querySelector(".hand .card:last-child"), [{ transform: "translateX(-80px) rotate(-15deg)", opacity: 0.15 }, { transform: "none" }]);
+      animate([...side.querySelectorAll(".hand .card")].pop(), [{ transform: "translateX(-80px) rotate(-15deg)", opacity: 0.15 }, { transform: "none" }]);
     }
     if (after.field > before.field) {
-      const card = side.querySelector(".public .zone:first-child .card:last-child");
+      const card = [...side.querySelectorAll(".public .zone:first-child .card")].pop();
       burst(card, card?.style.getPropertyValue("--suit") || gold);
       animate(card, [{ transform: "translateY(28px) scale(.8)" }, { transform: "scale(1.06)" }, { transform: "none" }]);
       animate(side.querySelector(".resources"), [{ filter: "brightness(3)" }, { filter: "none" }], 700);
