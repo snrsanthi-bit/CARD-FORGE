@@ -50,7 +50,7 @@ button.primary{background:linear-gradient(110deg,#c29653,#f1d69c,#d7ae69);border
 .entry b{font: bold 13px var(--serif);color:var(--gold);letter-spacing:.08em;margin-bottom:6px}
 .legend{line-height:2.4}
 .light .side{background:radial-gradient(ellipse,#934351,#481823)}
-.light .resource{background:#38151c}
+.light .resource{background:#38151c}.light .side .empty{color:#d9b98f}
 .light .slot.sel,.light .chips button.current{background:#faedcc}
 @media(max-width:1150px){.side,.side.active{grid-template-columns:125px minmax(0,1fr);padding:12px}.actions{gap:5px}.actions label{display:block}.resource{padding:4px}.actions .primary{padding-inline:9px}}
 @media(max-height:760px){.identity{flex-direction:row}.avatar{height:38px}.identity b{font-size:13px}.side,.side.active{padding:11px}.zones{gap:3px}.cardtitle{padding:3px 7px}.emblem{font-size:19px}.effects{padding:2px 7px 5px}}

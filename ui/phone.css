@@ -1,6 +1,8 @@
 /* スマホの見た目（index.html の media と ui/main.js の SMALL を揃えること）
    縦：上に相手、下に自分。横（body.land）：左に相手、右に自分。body.rot90 は縦のまま盤面を90度回した状態 */
 :root{--gold:#f2ce89}
+/* 上の列・操作の帯・盤面は、明るいテーマでも暗いままなので、中の文字とボタンも暗いテーマの色にする */
+.light :is(header,.touchbar,.side){--gold:#f2ce89;--panel:#292321;--line:#514237;--ink:#f7edd9;--dim:#c1afa0}
 #root{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 main{flex:1;min-height:0;display:flex;flex-direction:column}
 button{touch-action:manipulation}
@@ -103,7 +105,7 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .updown{flex-direction:row;gap:6px}.updown button{min-width:44px;min-height:40px!important}
 .block{padding:10px;margin:10px 0}.pane .blockhead button{min-height:36px;min-width:40px}
 .chips{gap:8px}.pane .chips button{padding:6px 13px;font-size:15px}
-.nums{flex-wrap:wrap}.nums button{min-width:56px}.nums button.current{background:#3a362d}
+.nums{flex-wrap:wrap}.nums button{min-width:56px}.nums button.current{background:#3a362d}.light .nums button.current{background:#faedcc}
 .pane label{display:flex;align-items:center;gap:10px;min-height:44px}.pane [type=checkbox]{width:22px;height:22px;flex:none}
 .preview .card{max-width:240px;margin:auto}.zoom .preview .card{max-width:none}
 body:not(.inplay) .layout{overflow:auto}
