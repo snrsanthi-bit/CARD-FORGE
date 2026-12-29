@@ -230,7 +230,7 @@ html[data-font-size=large] .board .card{--cw:102px}
 .deckgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(360px*var(--fs))),1fr));gap:14px}
 .deckcard{display:flex;gap:14px;padding:14px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 .deckcard .card{flex:none;max-height:none;width:calc(128px*var(--fs));min-height:calc(192px*var(--fs));height:auto;align-self:flex-start}
-.deckinfo .subtitle{font-size:calc(11.7px*var(--fs))} /* 標準で約13px。下の効果文も同じ */
+.deckinfo .subtitle,.pane[data-p=edit] .subtitle{font-size:calc(11.7px*var(--fs))} /* 標準で約13px。下の効果文も同じ */
 .deckcard .card .effects{flex:none;font-size:calc(11.7px*var(--fs))} /* 効果文が長いときは、切らずにカードを伸ばす */
 .deckcard .card.noface{border-style:dashed;background:none;box-shadow:none}
 .deckinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.deckinfo h3{margin:0;font:700 calc(17px*var(--fs))/1.35 var(--serif);overflow-wrap:anywhere}
