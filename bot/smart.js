@@ -5,7 +5,7 @@
 //           相手の手札と山札は見えないので、相手の見えたカード（墓地・除外・場）から、ありえそうな中身を作って試す
 //   最強  ：相手の手札・山札の並びも含めて、全部見えている状態で試す
 // コストの払い方や対象の選び方など細かい判断は、「ふつう」と同じ考え方を使う。
-import { actor, me, opp, fireIdx, nowCost, canPay, canTrigger, tryPlay, endTurn, useTrigger, hooks } from '../engine/game.js';
+import { actor, me, opp, fireIdx, trigIdx, nowCost, canPay, canTrigger, tryPlay, endTurn, useTrigger, hooks } from '../engine/game.js';
 import { botStep } from './bot.js';
 import { TEMPLATES } from '../engine/templates.js';
 
@@ -29,7 +29,7 @@ function candidates(g) {
   if (pd && pd.kind === 'trigger') {
     const z = pd.zone || 'hand', c = P[z].find(x => x.uid === pd.uid), out = [{ kind: 'trigN' }];
     if (!c) return out;
-    const fi = fireIdx(P, c).filter(i => c.texts[i].trig);
+    const fi = trigIdx(P, c, P.hand.length - (z === 'hand' ? 1 : 0));
     for (const i of fi) out.push({ kind: 'trigY', S: [i] }); // 誘発で使うときは1テキストだけ選ぶ
     if (!fi.length) out.push({ kind: 'trigY', S: [] });
     return out;

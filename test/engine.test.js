@@ -1,7 +1,7 @@
 // engine のテスト： node --test test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cfg, setCfg, DEF_CFG, costOf, cCost, autoName, T, F, A, AT, normalizeCard, deckProblem } from '../engine/rules.js';
+import { cfg, setCfg, DEF_CFG, costOf, cCost, autoName, T, F, A, AT, normalizeCard, deckProblem, trigPayOf } from '../engine/rules.js';
 import { TEMPLATES } from '../engine/templates.js';
 import { createGame, me, opp, endTurn, tryPlay, chooseTexts, confirmPick, cancelPending, fireIdx, useTrigger, costP } from '../engine/game.js';
 import { VERBS } from '../engine/rules.js';
@@ -182,7 +182,7 @@ test('相手の山札を0枚にすると勝つ', () => {
   assert.equal(g.winner, 0);
 });
 
-// 戻す：手札に card、除外に3枚（除0〜除2）がある場面で使い、墓地に戻った名前を返す
+// 戻す：手札に card、除外に3枚（除0〜除2）がある場面で使い、山札の一番下に戻った名前を返す
 function returned(color, card, prep) {
   const g = game([F(color), card], []), p = me(g);
   use(g, p, F(color).name);
@@ -192,11 +192,12 @@ function returned(color, card, prep) {
   use(g, p, card.name);
   if (g.pending?.kind === 'pick') { g.pending.sel = g.ps[g.pending.src[0]][g.pending.src[1]].slice(0, g.pending.need).map(c => c.uid); confirmPick(g); }
   assert.equal(g.pending, null);
-  return p.grave.map(c => c.name).filter(n => n.startsWith('除'));
+  assert.equal(p.grave.some(c => c.name.startsWith('除')), false);
+  return p.deck.map(c => c.name).filter(n => n.startsWith('除'));
 }
 const R = t => ({ ...t, ret: true });
 
-test('戻す：動かした枚数だけ、自分の除外から新しい順に墓地へ', () => {
+test('戻す：動かした枚数だけ、自分の除外から新しい順に山札の下へ', () => {
   assert.deepEqual(returned(1, A('削', R(T('mill', 2)))), ['除1', '除2']);
   assert.deepEqual(returned(3, A('引', R(T('draw', 2)))), ['除1', '除2']);
   assert.deepEqual(returned(3, A('押', R(T('force', 1)))), ['除2']);
@@ -214,7 +215,8 @@ test('戻す：数えるのは、戻すを付けたテキストの分だけ', ()
   tryPlay(g, 'hand', uidOf(p, 'hand', '二段')); chooseTexts(g, [0, 1]);
   g.pending.sel = p.hand.filter(c => c.name !== '二段').slice(0, g.pending.need).map(c => c.uid); confirmPick(g);
   assert.equal(opp(g).deck.length, 15);
-  assert.equal(p.grave.filter(c => c.name.startsWith('除')).length, 1);
+  assert.equal(p.deck.filter(c => c.name.startsWith('除')).length, 1);
+  assert.equal(p.deck.at(-1).name, '除2'); // 山札の一番下
 });
 
 test('誘発と戻すは、1つのテキストにどちらか片方だけ。止めるには戻すを付けられない', () => {
@@ -454,7 +456,7 @@ test('最後に引かせた1枚が誘発カードでも、「引かせた」ロ�
 });
 
 test('誘発で引いたカードは、相手のターン中でも誘発しない（連鎖しない）', () => {
-  const { g, p1, p2 } = forceScene([AT('誘発補給', T('draw', 4)), AT('誘発削り', T('mill', 2)), AT('誘発削り', T('mill', 2))], 1, [F(3)]);
+  const { g, p1, p2 } = forceScene([AT('誘発補給', T('draw', 2)), AT('誘発削り', T('mill', 2)), AT('誘発削り', T('mill', 2))], 1, [F(3)]);
   use(g, p1, '誘い');
   assert.equal(g.pending.kind, 'trigger');
   fire(g); // 自分の「引く」で誘発カードを2枚引く
@@ -531,4 +533,27 @@ test('先攻：指定すればその席から。省けばコイントスで、�
   for (const f of [0, 1]) { const g = createGame(seats(), { first: f }); assert.equal(g.cur, f); assert.ok(!JSON.stringify(g.log).includes('コイントス')); }
   assert.equal(createGame(seats(), { rng: () => .1 }).cur, 0);
   const g = createGame(seats(), { rng: () => .9 }); assert.equal(g.cur, 1); assert.ok(JSON.stringify(g.log).includes('コイントス'));
+});
+
+test('誘発のコスト：2枚までのテキストは手札1枚、3枚以上は手札2枚。払えなければ聞かれない', () => {
+  assert.deepEqual([1, 2, 3, 4].map(n => trigPayOf(T('mill', n))), [1, 1, 2, 2]);
+  assert.equal(trigPayOf(T('lock')), 1);
+  const scene = (card, keep) => {
+    const { g, p1, p2 } = forceScene([card], 1, [F(1)]);
+    p2.hand = p2.hand.slice(0, keep);
+    use(g, p1, '誘い');
+    return { g, p1, p2 };
+  };
+  const a = scene(AT('大', T('mill', 3)), 2), deck = a.p1.deck.length;
+  assert.equal(a.g.pending.kind, 'trigger');
+  useTrigger(a.g, true);
+  assert.equal(a.g.pending.need, 2);
+  a.g.pending.sel = a.p2.hand.map(c => c.uid).slice(0, 2); confirmPick(a.g);
+  assert.equal(a.p1.deck.length, deck - 3);
+  assert.equal(scene(AT('大', T('mill', 3)), 1).g.pending, null); // 手札1枚では払えない
+  assert.equal(scene(AT('小', T('mill', 2)), 1).g.pending.kind, 'trigger');
+  // 大小2つの誘発テキストがあり、手札が1枚なら、払える小さいほうだけになる
+  const b = scene(AT('大小', T('mill', 3), T('mill', 1)), 1);
+  useTrigger(b.g, true);
+  assert.equal(b.g.pending.kind, 'cost'); assert.equal(b.g.pending.need, 1); assert.deepEqual(b.g.pending.only, [1]);
 });

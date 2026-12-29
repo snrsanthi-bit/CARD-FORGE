@@ -1,8 +1,8 @@
 // 単純なbot。engine にだけ依存する。
 // 方針：山札を減らす効果（勝ち筋）を優先し、払えるコストの範囲で一番得なテキストの組み合わせを撃つ。
 // ドローはターン開始時に自動で行われる。
-import { cCost, costOf, fieldColors, cfg } from '../engine/rules.js';
-import { me, opp, avail, fxOn, fireIdx, costP, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger } from '../engine/game.js';
+import { cCost, costOf, fieldColors, trigPayOf } from '../engine/rules.js';
+import { me, opp, avail, fxOn, fireIdx, trigIdx, costP, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger } from '../engine/game.js';
 
 // テキスト1つの価値
 export function textVal(t, p, o) {
@@ -20,20 +20,19 @@ export function textVal(t, p, o) {
 }
 const deckDmg = (t, o) => ['mill', 'bexile', 'force'].includes(t.v) ? Math.min(t.n || 1, o.deck.length) : 0;
 
-// 発動するテキストの組み合わせを全部試して、一番良いものを返す（free：誘発。コストは一律なので decideTrigger 側で引く）
+// 発動するテキストの組み合わせを全部試して、一番良いものを返す（free：誘発で使う。1テキストだけで、コストは枚数で決まる）
 export function planCard(p, o, c, z, free = false) {
-  const fi = fireIdx(p, c).filter(i => !free || c.texts[i].trig); if (!fi.length) return null; // 誘発で使うときは誘発テキストだけ
-  const have = free ? Infinity : p.hand.length - (z === 'hand' ? 1 : 0);
+  const hand = p.hand.length - (z === 'hand' ? 1 : 0), fi = free ? trigIdx(p, c, hand) : fireIdx(p, c); if (!fi.length) return null; // 誘発で使うときは誘発テキストだけ
   let best = null;
   for (let m = 1; m < (1 << fi.length); m++) {
-    const S = fi.filter((_, k) => m >> k & 1), cost = free ? 0 : costP(p, c, S);
+    const S = fi.filter((_, k) => m >> k & 1), cost = free ? trigPayOf(c.texts[S[0]]) : costP(p, c, S);
     if (free && S.length > 1) continue; // 誘発で使うときは1テキストだけ
-    if (cost > have) continue;
+    if (cost > hand) continue;
     let v = S.reduce((a, i) => a + textVal(c.texts[i], p, o), 0);
-    // 戻す：動かす枚数ぶん、使った攻撃カードを回収できる
+    // 戻す：動かす枚数ぶん、除外から山札の下へ。山札はライフなので、1枚削るのに近い価値がある
     const lim = { mill: o.deck.length, bexile: o.deck.length, force: o.deck.length, draw: p.deck.length, gexile: o.grave.length, hdisc: o.hand.length, hexile: o.hand.length };
     const mv = S.filter(i => c.texts[i].ret).reduce((a, i) => a + Math.min(c.texts[i].n || 1, lim[c.texts[i].v] || 0), 0);
-    if (mv) v += Math.min(mv, p.exile.filter(x => x.type === 'atk').length) * 0.9;
+    if (mv) v += Math.min(mv, p.exile.length) * 2.5;
     if (S.reduce((a, i) => a + deckDmg(c.texts[i], o), 0) >= o.deck.length) v += 100; // とどめ
     const score = v - cost * 1.5 - (z === 'hand' ? 0.8 : 0);
     if (!best || score > best.score) best = { S, score, cost };
@@ -58,12 +57,11 @@ function afterFields(P) {
   if (!fs.length) return null;
   return { ...P, field: [...P.field, ...fs.map(card => ({ card, lock: null }))], hand: P.hand.filter(c => !fs.includes(c)), grave: P.grave.filter(c => !fs.includes(c)) };
 }
-// 誘発するか：今すぐ手札1枚で撃つ価値と、場を置いてから誘発分+1を払って撃つ価値を比べる
+// 誘発するか：今すぐ手札を払って撃つ価値と、場を置いてから誘発分+1を払って撃つ価値を比べる
 export function decideTrigger(g, pd) {
   const z = pd.zone || 'hand', P = g.ps[pd.who], O = g.ps[1 - pd.who], c = P[z].find(x => x.uid === pd.uid);
   if (!c) return null;
   const now = planCard(P, O, c, z, true);
-  if (now) now.score -= 1.5 * cfg.trigPay; // 誘発のコスト（手札）
   // 除外されたカードは今しか使えない。手札・墓地なら後で自分のターンに使える
   const F = z === 'exile' ? null : afterFields(P), later = F && planCard(F, O, c, z, false);
   // 誘発は相手のターン中なので、待てば使えるのは次の自分のターン。手札破壊などのリスクで少し割り引く

@@ -1,6 +1,6 @@
 // 対戦の進行。状態 g を受け取って書き換える純粋なロジック（DOMに触れない）。
 // 画面側は、操作の前後で render するだけ。
-import { cfg, VERBS, tReq, costOf, cCost, fieldColors } from './rules.js';
+import { cfg, VERBS, tReq, costOf, cCost, fieldColors, trigPayOf } from './rules.js';
 
 // 画面側が差し込むフック。save は「元に戻す」用のスナップショット、notify はエラー表示
 export const hooks = { save: null, notify: null };
@@ -75,7 +75,9 @@ export function minCost(p, c) {
 export const canPay = (p, c, z) => p.hand.length - (z === 'hand' ? 1 : 0) >= minCost(p, c);
 // 誘発できるか：誘発付きの攻撃カードなら、場の色に関係なく誘発できる（中のテキストは色がある分だけ発動）
 // 場の色の条件はないが、誘発を付けたテキストが1つも発動できない（色がない）なら誘発しない（使っても何も起きないため）
-export const canTrigger = (p, c) => !!(c && c.type === 'atk' && c.trigger) && fireIdx(p, c).some(i => c.texts[i].trig);
+// have：コストに払える手札の枚数。テキストごとにコストが違うので、払えるものだけを数える
+export const trigIdx = (p, c, have = p.hand.length) => c && c.type === 'atk' && c.trigger ? fireIdx(p, c).filter(i => c.texts[i].trig && trigPayOf(c.texts[i]) <= have) : [];
+export const canTrigger = (p, c, have) => trigIdx(p, c, have).length > 0;
 // 誘発するか：相手のターン中に、相手のカードの効果で山札から離れたとき（引かされた・削られた・山札の下から除外された）。
 // 自分のターンのドロー（ターン開始・自分の「引く」）や、自分の誘発で引いたカードでは誘発しない（連鎖を防ぐ）
 const triggers = (g, d) => ['force', 'mill', 'bexile'].includes(d.why) && d.who !== g.cur;
@@ -98,7 +100,7 @@ function drawSome(g, d) {
   while (d.left > 0 && P.deck.length) {
     const c = d.from === 'bottom' ? P.deck.pop() : P.deck.shift(); P[to].push(c); d.left--; d.done++;
     // 誘発のコストを払う手札があるときだけ聞く（引かされたカード自身は、コストに使えない）
-    if (triggers(g, d) && canTrigger(P, c) && P.hand.length - (to === 'hand' ? 1 : 0) >= cfg.trigPay) {
+    if (triggers(g, d) && canTrigger(P, c, P.hand.length - (to === 'hand' ? 1 : 0))) {
       g.pending = { kind: 'trigger', who: d.who, uid: c.uid, zone: to };
       return 'wait';
     }
@@ -195,9 +197,9 @@ function resolveStack(g) {
       fr.moved = (fr.moved || 0) + fr.draw.done; // このカードで動かした枚数（戻すで使う）
       fr.draw = null;
     }
-    if (fr.retFrom != null) { // 戻す：直前のテキストで動かした枚数だけ、自分の除外から墓地へ
+    if (fr.retFrom != null) { // 戻す：直前のテキストで動かした枚数だけ、自分の除外から山札の下へ（回復）
       const P = g.ps[fr.owner], k = Math.min(fr.moved - fr.retFrom, P.exile.length); fr.retFrom = null;
-      if (k > 0) { P.grave.push(...P.exile.splice(P.exile.length - k)); log(g, `  戻す：除外から${k}枚を墓地へ`); }
+      if (k > 0) { P.deck.push(...P.exile.splice(P.exile.length - k)); log(g, `  戻す：除外から${k}枚を${P.name}の山札の下へ`); }
     }
     if (!fr.card) { g.res.pop(); continue; } // 場の能力で山札を動かしただけの枠
     if (checkLO(g)) return;
@@ -258,7 +260,7 @@ export function useTrigger(g, yes) {
     save(g);
     P[z] = P[z].filter(c => c.uid !== pd.uid);
     log(g, `  ${P.name}が「${card.name}」を誘発で使用`);
-    const fi = fireIdx(P, card).filter(i => card.texts[i].trig); // 誘発で使うと、誘発の付いたテキストだけ発動
+    const fi = trigIdx(P, card); // 誘発で使うと、誘発の付いたテキストだけ発動
     // 誘発テキストが2つ以上発動できるなら、どれか1つを選ぶ（盛るほど撃ち返しが大きくなるのを防ぐ）
     if (fi.length > 1) { g.pending = { kind: 'texts', trigger: true, single: true, card, on: [fi[0]], fi, who: pd.who }; return; }
     return payTrigger(g, card, pd.who, fi);
@@ -267,7 +269,8 @@ export function useTrigger(g, yes) {
 }
 // 誘発で使うときのコスト：手札から選んで払ってから発動する
 function payTrigger(g, card, who, sel) {
-  if (cfg.trigPay) { g.pending = { kind: 'cost', trigger: true, card, only: sel, who, need: cfg.trigPay, sel: [] }; return; }
+  const need = sel.length ? trigPayOf(card.texts[sel[0]]) : 0;
+  if (need) { g.pending = { kind: 'cost', trigger: true, card, only: sel, who, need, sel: [] }; return; }
   pushFrame(g, card, who, sel); resolve(g);
 }
 // テキスト選択を確定する
