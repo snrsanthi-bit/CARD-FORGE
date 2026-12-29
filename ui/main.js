@@ -224,19 +224,18 @@ function coachH() {
   return `<div class="coach" role="dialog" aria-label="チュートリアル"><div class="coachhead"><span>チュートリアル　第${st.part}部 ${PART_NAMES[st.part]}　${k} / ${nth.length}</span><button type="button" data-a="tutSkip">スキップ</button></div>
   <h3>${st.title}</h3><p>${waiting ? st.wait : st.text}</p>${st.done ? '' : `<div class="flex" style="justify-content:flex-end"><button type="button" class="primary" data-a="tutNext">${S.tut.i === STEPS.length - 1 ? 'おしまい' : st.part === 1 && STEPS[S.tut.i + 1]?.part === 2 ? 'デッキ編集へ' : '次へ'}</button></div>`}</div>`;
 }
-// 光らせている場所を指す矢印。カードの枠で切れないよう、画面の一番外側に置いて位置だけ追いかける
-function tutArrow(el) {
-  if (!el) return;
-  const ar = document.createElement('div'); ar.className = 'tutarrow'; ar.setAttribute('aria-hidden', 'true'); ar.innerHTML = '<span>↓</span>';
-  document.querySelector('#root').append(ar);
+// 光らせている場所だけを残して、周りを暗くする。カードや盤面の枠で影が切れないよう、一番外側に同じ大きさの枠を置いて位置を追いかける
+function tutSpot(els) {
+  if (!els.length) return;
+  const box = document.createElement('div'); box.className = 'tutorial-highlight'; box.setAttribute('aria-hidden', 'true');
+  document.querySelector('#root').append(box);
   let last = '';
   const follow = () => {
-    if (!ar.isConnected) return;
-    const r = el.getBoundingClientRect(), rot = turned(), W = rot ? innerHeight : innerWidth, H = rot ? innerWidth : innerHeight;
-    const x = rot ? r.top : r.left, y = rot ? innerWidth - r.right : r.top, w = rot ? r.height : r.width, h = rot ? r.width : r.height; // 盤面を90度回しているときは、縦横を入れ替えて測る
-    const S = ar.offsetHeight, over = y >= S + 6, under = !over && y + h + S + 6 <= H; // 上に置けなければ下から指す。どちらも無理なら（画面いっぱいの枠）内側の上に置く
-    const cx = Math.max(S / 2, Math.min(W - S / 2, x + w / 2)), cy = over ? y - S - 6 : under ? y + h + 6 : Math.max(4, y + 4), k = `${Math.round(cx)},${Math.round(cy)},${under}`;
-    if (k !== last) { last = k; ar.style.left = cx + 'px'; ar.style.top = cy + 'px'; ar.classList.toggle('under', under); }
+    if (!box.isConnected) return;
+    const rs = els.map(e => e.getBoundingClientRect());
+    const L = Math.min(...rs.map(r => r.left)), T = Math.min(...rs.map(r => r.top)), R = Math.max(...rs.map(r => r.right)), B = Math.max(...rs.map(r => r.bottom));
+    const at = turned() ? [T, innerWidth - R, B - T, R - L] : [L, T, R - L, B - T], k = at.map(Math.round).join(); // 盤面を90度回しているときは、縦横を入れ替える
+    if (k !== last) { last = k; ['left', 'top', 'width', 'height'].forEach((n, i) => { box.style[n] = at[i] + 'px'; }); }
     requestAnimationFrame(follow);
   };
   follow();
@@ -253,7 +252,7 @@ function tutAfterRender() {
     const r = el.getBoundingClientRect();
     if (r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) { if (Math.max(r.width, r.height) < 300) el.scrollIntoView({ block: 'center' }); } // 押す場所がスクロールの外なら、見える所まで動かす
   }
-  tutArrow(el);
+  tutSpot(el ? [el, ...(st.also && !S.zoom ? [st.also()].filter(Boolean) : [])] : []);
   // 説明は、光らせている場所と反対側に出す（重ならないように）
   const coach = document.querySelector('.coach');
   if (coach) { const r = el && el.getBoundingClientRect(); coach.classList.toggle('left', !!(r && r.left + r.width / 2 > innerWidth / 2)); coach.classList.toggle('up', !!(small() && r && !document.querySelector('.modal') && r.top + r.height / 2 > innerHeight / 2)); }

@@ -82,13 +82,9 @@ select.nameinput{width:100%}
 .coach b{color:var(--gold)}
 .coachhead{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:calc(11px*var(--fs));color:var(--dim)}
 .coachhead button{padding:3px 8px;font-size:calc(11px*var(--fs))}
-.tut-hl{outline:4px solid #fff!important;outline-offset:2px;box-shadow:0 0 0 9px #14090bcc,0 0 26px 8px #fffb!important;animation:tutpulse 1.4s ease-in-out infinite;position:relative;z-index:5}
-@keyframes tutpulse{50%{outline-color:#ffd873}}
-.tutarrow{position:fixed;z-index:39;pointer-events:none;margin-left:-22px;width:44px;height:44px}
-.tutarrow span{display:grid;place-items:center;width:100%;height:100%;border:3px solid #14090b;border-radius:50%;background:#fff;color:#a3161f;font:900 28px/1 sans-serif;box-shadow:0 4px 14px #000b;animation:tutpoint .9s ease-in-out infinite}
-.tutarrow.under{rotate:180deg}
-@keyframes tutpoint{50%{transform:translateY(-8px)}}
-@media (prefers-reduced-motion:reduce){.tut-hl,.tutarrow span{animation:none}}
+.tutorial-highlight{position:fixed;z-index:39;pointer-events:none;border-radius:6px;outline:1px solid #d9b675;outline-offset:4px;box-shadow:0 0 0 9999px rgb(0 0 0 / 65%),0 0 24px rgb(217 182 117 / 20%);animation:gold-pulse 2.5s ease-in-out infinite}
+@keyframes gold-pulse{0%,100%{outline-color:#a88851}50%{outline-color:#ffe1a3}}
+@media (prefers-reduced-motion:reduce){.tutorial-highlight{animation:none}}
 .coach.left{right:auto;left:16px}
 
 /* 演出・効果音・BGM */
