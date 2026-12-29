@@ -3,7 +3,7 @@
 //   対戦：決まった相手たちに対する勝ち数（先攻・後攻の両方）
 import { createGame, actor, endTurn } from '../engine/game.js';
 import { botStep } from '../bot/bot.js';
-import { T, F, A, AT, VERBS, normalizeCard, cCost } from '../engine/rules.js';
+import { COLORS, T, F, A, AT, VERBS, normalizeCard, cCost } from '../engine/rules.js';
 
 // 乱数（シード付き）。探索の再現と、手札破壊のランダムを固定するため
 export function rngOf(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
@@ -42,16 +42,16 @@ function randText(r) {
   return T(v, V.count ? 1 + Math.floor(r() * 4) : 1, { sel: V.sel && r() < 0.3 ? 'any' : 'new', period: V.period && r() < 0.5 ? 'long' : 'short' });
 }
 function randCard(r) {
-  if (r() < 0.3) { const c = 1 + Math.floor(r() * 3); return F(c, { adds: [1, 2, 3].filter(k => k !== c && r() < 0.25), fx: pick(r, FX) }); }
+  if (r() < 0.3) { const c = pick(r, COLORS); return normalizeCard(F(c, { adds: COLORS.filter(k => k !== c && r() < 0.2), fx: pick(r, FX) })); }
   const k = r() < 0.75 ? 1 : 2, texts = Array.from({ length: k }, () => randText(r));
-  return r() < 0.2 ? AT('', ...texts) : A('', ...texts);
+  return normalizeCard(r() < 0.2 ? AT('', ...texts) : A('', ...texts));
 }
 function tweak(r, c) {
   c = JSON.parse(JSON.stringify(c));
   if (c.type === 'field') {
     if (r() < 0.35) return normalizeCard({ ...c, fx: pick(r, FX), auto: true }); // 効果：なし・軽減・能力
-    if (r() < 0.5) c.color = 1 + Math.floor(r() * 3);
-    else { const k = 1 + Math.floor(r() * 3); c.adds = c.adds.includes(k) ? c.adds.filter(x => x !== k) : [...c.adds, k]; }
+    if (r() < 0.5) c.color = pick(r, COLORS);
+    else { const k = pick(r, COLORS); c.adds = c.adds.includes(k) ? c.adds.filter(x => x !== k) : [...c.adds, k]; }
     return normalizeCard({ ...c, auto: true });
   }
   const j = Math.floor(r() * c.texts.length), t = c.texts[j], x = r();

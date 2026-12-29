@@ -1,11 +1,11 @@
 // ルールの定義：色、動詞、コスト、命名規則。DOMにも対戦の状態にも触れない。
 
-export const COL = { 1: '山札破壊', 2: '墓地破壊', 3: '手札補充' };
-export const CJ = { 1: '赤', 2: '紫', 3: '青' };
-export const HEX = { 1: '#D8433B', 2: '#8450C6', 3: '#2A7AD6' };
+export const COL = { 1: '山札破壊', 2: '墓地破壊', 3: '手札補充', 4: 'カウンター' };
+export const CJ = { 1: '赤', 2: '紫', 3: '青', 4: '金' }; // 4 は♦。今は反射だけが使う
+export const HEX = { 1: '#D8433B', 2: '#8450C6', 3: '#2A7AD6', 4: '#D9A41F' };
 export const TRIGGER_HEX = '#1B8A7A'; // 誘発の目印の色（場の色ではない）
 // 場のカードが出せる色
-export const COLORS = [1, 2, 3];
+export const COLORS = [1, 2, 3, 4];
 // 誘発：攻撃カードに付けるキーワード。相手のターン中に、相手の効果で引かされたとき、その場で手札を払って使える（任意。2枚までのテキストは1枚、3枚以上は2枚）。
 // 場の色の条件はない。中のテキストは場に色がある分だけ発動する。自分で使うときは、誘発を付けたテキスト1つにつきコスト+2
 
@@ -31,12 +31,16 @@ export const VERBS = {
   lock:   { name: '止める',         colors: [1, 3], period: 1, d: t => `相手の場の1枚を${t.period === 'long' ? '相手の次のターン終了まで' : 'このターンの間'}止める` },
   hdisc:  { name: '捨てさせる',     colors: [1, 2], count: 1, d: t => `相手の手札からランダムに${t.n}枚を墓地へ` },
   hexile: { name: '除外させる',     colors: [2, 3], count: 1, d: t => `相手が選んだ手札${t.n}枚を除外` },
+  // 反射：自分の番には使えない。場に♦がいる。相手が攻撃カードを使ったとき、手札から使う（コストは跳ね返すテキストの枚数）
+  refl:   { name: '反射',           colors: [4],    hand: true, d: () => '相手の攻撃カードのテキスト1つを跳ね返す' },
 };
 
 // 場のカードに付けられる効果（fx）。付けられるのは1つだけ。付けなければノーマル（色を出すだけ）
 //   軽減（disc）：基本の色を使う攻撃カードのコストが-1／能力（abil）：自分のターン開始時に、基本の色ごとの効果
 //   同じ色の同じ効果は重ならない。止められている場は、色も効果も働かない。色を足しても、効果は基本の色のものだけ
 export const FIELD_FX = { disc: '軽減', abil: '能力' };
+// その色の場に付けられる効果。♦の能力はまだ決めていないので、軽減だけ
+export const fxFor = k => k === 4 ? ['disc'] : ['disc', 'abil'];
 export const ABIL = {
   1: '相手の山札の上から1枚を墓地へ',
   2: '相手の墓地の一番古い1枚を除外（墓地が空なら、山札の下から1枚を除外）',
@@ -51,6 +55,12 @@ export const fxText = c => c.fx === 'disc' ? `${CJ[c.color]}を使うカード�
 //   戻す（ret）：そのテキストで実際に動かした枚数だけ、自分の除外から山札の下へ（新しい順）。山札はライフなので回復になる。枚数のない「止める」には付けられない
 // 誘発で使うときに払う手札の枚数。大きいテキストを安く撃ち返せないように、枚数で分ける
 export const trigPayOf = t => (t.n || 1) >= cfg.trigBig ? cfg.trigPayBig : cfg.trigPay;
+// 反射のカードか。反射は単独のカードで、ほかのテキストやキーワードとは組み合わせられない
+// （付けるだけならタダなので、混ぜられると全部のカードに付けるのが得になってしまう）
+export const isRefl = c => !!c && c.type === 'atk' && (c.texts || []).some(t => t.v === 'refl');
+// 跳ね返せるテキストか。「引く」のような自分向けの効果は跳ね返せない。コストは枚数と同じ数の手札
+export const canRefl = t => !['draw', 'refl'].includes(t.v);
+export const reflPay = t => t.n || 1;
 export const canRet = t => !!VERBS[t.v].count;
 
 // ---- コスト（＝手札から墓地へ送る枚数。攻撃カードは最低1、場のカードは0から） ----
@@ -79,7 +89,7 @@ export const cCost = c => { const k = costOf(c, (c.texts || []).map((_, i) => i)
 // ---- 命名規則 ----
 // 攻撃カード：テキストごとに「枚数＋選び＋長＋動詞の名詞形」を「・」でつなぐ
 // 場のカード：「（軽減の／能力の）（堅牢な）赤／紫／青の場」。色を足したら「赤青の場」のように並べる
-export const NW = { mill: '削り', gexile: '墓掃き', bexile: '底抜き', draw: '補給', force: '押し付け', lock: '封じ', hdisc: '払い落とし', hexile: '剥ぎ取り' };
+export const NW = { mill: '削り', gexile: '墓掃き', bexile: '底抜き', draw: '補給', force: '押し付け', lock: '封じ', hdisc: '払い落とし', hexile: '剥ぎ取り', refl: '反射' };
 const NN = { 2: '二連', 3: '三連', 4: '四連' };
 export function autoName(c) {
   if (c.type === 'field') return (c.fx ? FIELD_FX[c.fx] + 'の' : '') + (c.resist ? '堅牢な' : '') + fieldColors(c).map(k => CJ[k]).join('') + 'の場';
@@ -112,12 +122,13 @@ export function normalizeCard(c) {
   // 旧形式の動詞「戻す」（墓地→山札）はなくなったので、同じ青で枚数も同じ「引く」に置き換える
   c.texts = (c.texts || []).map(t => t && t.v === 'recycle' ? { ...t, v: 'draw' } : t).filter(t => t && VERBS[t.v]).map(t => ({ ...T(t.v, Math.min(4, Math.max(1, +t.n || 1)), t), ...((anyTrig ? t.trig : oldTrig) ? { trig: true } : t.ret && canRet(t) ? { ret: true } : {}) }));
   if (c.type === 'atk' && !c.texts.length) c.texts = [T('mill')];
+  if (isRefl(c)) c.texts = [T('refl')];
   c.color = COLORS.includes(+c.color) ? +c.color : 1;
   // 旧形式の「何色としても使える」は、残りの色を全部足したものとして読み込む
-  c.adds = c.rainbow ? COLORS.filter(k => k !== c.color) : (Array.isArray(c.adds) ? c.adds.map(Number).filter(k => COLORS.includes(k) && k !== c.color) : []);
+  c.adds = c.rainbow ? [1, 2, 3].filter(k => k !== c.color) : (Array.isArray(c.adds) ? c.adds.map(Number).filter(k => COLORS.includes(k) && k !== c.color) : []);
   delete c.rainbow;
   c.resist = !!c.resist;
-  if (c.type !== 'field' || !Object.hasOwn(FIELD_FX, c.fx)) delete c.fx; // 効果のない場（以前のデッキも）はノーマル
+  if (c.type !== 'field' || !fxFor(c.color).includes(c.fx)) delete c.fx; // 効果のない場（以前のデッキも）はノーマル
   if (c.type === 'atk') c.trigger = c.texts.some(t => t.trig); else delete c.trigger;
   c.auto = !!c.auto;
   c.name = String(c.name || '').slice(0, 30);

@@ -222,7 +222,7 @@ function snapshot(p) {
 function paint(game, playing) {
   const old = previous;
   const board = document.querySelector(".board");
-  previous = playing && game && board ? { game, players: game.ps.map(snapshot), turn: game.turn, winner: game.winner, pending: game.pending } : null;
+  previous = playing && game && board ? { game, refl: game.reflN || 0, players: game.ps.map(snapshot), turn: game.turn, winner: game.winner, pending: game.pending } : null;
   if (!previous) return;
   if (old?.game !== game) {
     board.querySelectorAll(".hand .card").forEach((card, i) => animate(card, [
@@ -281,6 +281,12 @@ function paint(game, playing) {
     animate(board, [{ filter: "brightness(.3)" }, { filter: "brightness(1)" }], 850);
     callout(board, "♦ TRIGGER ♦", gold, true);
     burst(board, gold, 28);
+    rustle(true);
+  }
+  if (previous.refl > old.refl) {
+    animate(board, [{ filter: "brightness(1.8)" }, { filter: "brightness(1)" }], 600);
+    callout(board, "♦ REFLECT ♦", gold, true);
+    burst(board, gold, 34);
     rustle(true);
   }
   if (game.winner != null && old.winner == null) {

@@ -1,8 +1,8 @@
 // 単純なbot。engine にだけ依存する。
 // 方針：山札を減らす効果（勝ち筋）を優先し、払えるコストの範囲で一番得なテキストの組み合わせを撃つ。
 // ドローはターン開始時に自動で行われる。
-import { cCost, costOf, fieldColors, trigPayOf } from '../engine/rules.js';
-import { me, opp, avail, fxOn, fireIdx, trigIdx, costP, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger } from '../engine/game.js';
+import { cCost, costOf, fieldColors, trigPayOf, isRefl } from '../engine/rules.js';
+import { me, opp, avail, fxOn, fireIdx, trigIdx, costP, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger, useReflect, reflIdx, reflCost } from '../engine/game.js';
 
 // テキスト1つの価値
 export function textVal(t, p, o) {
@@ -48,6 +48,7 @@ export function keepVal(p, c) {
     if (ks.length > 1) return 2 + ks.length; // 複数色の場は手放したくない
     return cnt[c.color] >= 2 ? 0.5 : cnt[c.color] === 1 ? 1.5 : 3;
   }
+  if (isRefl(c)) return 3.5; // 相手の番まで持っておく
   return 2 + (c.texts || []).length + (c.trigger ? 1 : 0);
 }
 
@@ -71,6 +72,21 @@ export function decideTrigger(g, pd) {
   return null; // 待つ（手札に残す）
 }
 
+// 反射するか：受けずに済む分と、相手が受ける分を足して、コストに見合うなら一番痛いテキストを跳ね返す
+export function decideReflect(g, pd) {
+  const P = g.ps[pd.who], O = g.ps[1 - pd.who], fr = g.res[g.res.length - 1];
+  const lethal = fr.only.reduce((a, i) => a + deckDmg(fr.card.texts[i], P), 0) >= P.deck.length;
+  let best = null;
+  for (const i of reflIdx(P, fr)) {
+    const t = fr.card.texts[i];
+    let s = textVal(t, O, P) + textVal(t, P, O) - reflCost(P, t) * 1.5 - 1.5;
+    if (deckDmg(t, O) >= O.deck.length) s += 100; // 跳ね返せば勝ち
+    if (lethal) s += 50 + deckDmg(t, P); // 受けたら負け
+    if (s > 1.5 && (!best || s > best.s)) best = { s, i };
+  }
+  return best;
+}
+
 function pickTargets(g, pd) {
   const [pi, z] = pd.src, P = g.ps[pi];
   if (pd.act === 'lock') {
@@ -92,6 +108,11 @@ export function botStep(g) {
       const pl = decideTrigger(g, pd);
       if (pl) { g.botPlan = { uid: pd.uid, S: pl.S }; return useTrigger(g, true); }
       return useTrigger(g, false);
+    }
+    if (pd.kind === 'reflect') {
+      const b = decideReflect(g, pd);
+      if (b) g.botPlan = { uid: pd.uid, S: [b.i] };
+      return useReflect(g, !!b);
     }
     if (pd.kind === 'texts') { const key = pd.trigger ? pd.card.uid : pd.uid; return chooseTexts(g, g.botPlan && g.botPlan.uid === key ? g.botPlan.S : pd.fi); }
     if (pd.kind === 'cost') {
