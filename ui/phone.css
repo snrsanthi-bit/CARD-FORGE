@@ -51,17 +51,15 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .side .cardtitle span:first-child{overflow-wrap:anywhere;max-height:3.5em}
 .side .hand .cardtitle{font-size:calc(14px*var(--fs))}
 .side .cost{min-width:18px;height:18px;font-size:12px}
-.side .emblem{flex:1 1 0;min-height:0;font-size:24px;background:none;overflow:hidden}.side .hand .emblem{font-size:34px}
-html[data-font-size=large] .side .card .emblem{display:grid} /* 盤面のカードは効果文を出さないので、絵柄を残す */
-.side .card .tag{margin:0 5px 4px;font-size:calc(9px*var(--fs));padding:1px 3px}
+
+.side .card .tag{margin:auto 5px 4px;font-size:calc(9px*var(--fs));padding:1px 3px}
 .card.playable,.card.playable:hover{transform:none;outline:0}
 .side .card.playable{border:2px solid #fff1b6;box-shadow:0 0 11px #ffbf54,inset 0 0 0 2px #c68e41}
 .fan:has(.tut-hl){position:relative;z-index:2} /* 案内中のカードは、隣に隠れないよう手前に出す */
 .side .fan .card.unpay{opacity:1;filter:brightness(.55) saturate(.6)} /* 重なるので、半透明にすると下の文字が透ける */
 /* カードが低いときは、コストと名前を詰めて、名前が途中で切れないようにする */
 .side .card{container-type:size}
-@container (max-height:78px){.side .cardtitle{gap:0;padding-top:4px;font-size:calc(11px*var(--fs));line-height:1.08}.side .cost{min-width:15px;height:15px;font-size:10px}.side .emblem{font-size:18px}}
-@container (max-height:62px){.side .emblem{visibility:hidden}}
+@container (max-height:78px){.side .cardtitle{gap:0;padding-top:4px;font-size:calc(11px*var(--fs));line-height:1.08}.side .cost{min-width:15px;height:15px;font-size:10px}}
 .side .hand{padding:0;background:none;border:0;overflow:visible}.side .hand .zonehead{display:none}.side .hand .cards{padding:8px 14px 4px}
 .side>[data-a=end]{justify-self:end;width:46%;min-height:48px;font:800 min(calc(18px*var(--fs)),5.4vw) var(--serif);white-space:nowrap;padding:4px 6px;border:4px double #826032;background:linear-gradient(125deg,#c08a37,#ffedac,#dda649);box-shadow:0 4px 8px #110604;letter-spacing:.03em}
 .logpanel{display:none}
@@ -78,7 +76,7 @@ html[data-font-size=large] .side .card .emblem{display:grid} /* 盤面のカー�
 .land .side .cards{--w:66px}.land .side .hand .cards{--w:80px;padding:7px 18px 3px 14px}
 .land .side .hand{margin-right:39%}
 .land .side>[data-a=end]{position:absolute;right:12px;bottom:12px;width:34%;min-height:44px;height:16%;padding:2px;letter-spacing:0;font-size:clamp(14px,2.2vw,22px)}
-.land .zone{padding-top:22px}.land .zonehead{top:3px}.land .side .hand .cardtitle{font-size:calc(13px*var(--fs))}.land .side .hand .emblem{font-size:28px}
+.land .zone{padding-top:22px}.land .zonehead{top:3px}.land .side .hand .cardtitle{font-size:calc(13px*var(--fs))}
 .land .showlog .logpanel{left:auto;top:46px;width:min(420px,60%);height:calc(100% - 52px)}
 .rot90{overflow:hidden}
 .rot90 #root{position:fixed;top:0;left:100dvw;width:100dvh;height:100dvw;transform:rotate(90deg);transform-origin:0 0}
