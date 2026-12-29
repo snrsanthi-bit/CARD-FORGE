@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cfg, setCfg, DEF_CFG, costOf, cCost, autoName, T, F, A, AT, normalizeCard, deckProblem, trigPayOf } from '../engine/rules.js';
 import { TEMPLATES } from '../engine/templates.js';
-import { createGame, me, opp, endTurn, tryPlay, chooseTexts, confirmPick, cancelPending, fireIdx, useTrigger, costP } from '../engine/game.js';
+import { createGame, me, opp, endTurn, tryPlay, chooseTexts, confirmPick, cancelPending, fireIdx, useTrigger, costP, useReflect } from '../engine/game.js';
 import { VERBS } from '../engine/rules.js';
 import { simulate } from '../sim/simulate.js';
 
@@ -556,4 +556,86 @@ test('誘発のコスト：2枚までのテキストは手札1枚、3枚以上�
   const b = scene(AT('大小', T('mill', 3), T('mill', 1)), 1);
   useTrigger(b.g, true);
   assert.equal(b.g.pending.kind, 'cost'); assert.equal(b.g.pending.need, 1); assert.deepEqual(b.g.pending.only, [1]);
+});
+
+// 反射：P1が card を使う。P2は反射と、コスト用の手札 n 枚を持つ
+function reflScene(card, n = 4, gold = F(4)) {
+  const colors = [1, 2, 3];
+  const g = game([F(1)], [F(1)]), p1 = me(g), p2 = opp(g);
+  p1.field = colors.map((k, i) => ({ card: { ...F(k), uid: 'f' + i }, lock: null }));
+  p1.hand = [{ ...card, uid: 'atk' }, ...[...Array(8)].map((_, i) => ({ ...F(1), uid: 'a' + i }))];
+  p2.field = gold ? [{ card: { ...gold, uid: 'gold' }, lock: null }] : [];
+  p2.hand = [{ ...A('反射', T('refl')), uid: 'rf' }, ...[...Array(n)].map((_, i) => ({ ...F(2), uid: 'b' + i }))];
+  tryPlay(g, 'hand', 'atk');
+  if (g.pending.kind === 'texts') chooseTexts(g, g.pending.fi);
+  g.pending.sel = p1.hand.filter(c => c.uid !== 'atk').slice(0, g.pending.need).map(c => c.uid); confirmPick(g);
+  return { g, p1, p2, d1: p1.deck.length, d2: p2.deck.length };
+}
+const payAll = g => { g.pending.sel = g.ps[g.pending.who].hand.filter(c => c.uid !== g.pending.uid).slice(0, g.pending.need).map(c => c.uid); confirmPick(g); };
+
+test('反射：相手の攻撃カードのテキストを跳ね返す。コストは枚数と同じ数の手札', () => {
+  const s = reflScene(A('削3', T('mill', 3)));
+  assert.equal(s.g.pending.kind, 'reflect'); assert.equal(s.g.pending.who, 1);
+  useReflect(s.g, true);
+  assert.equal(s.g.pending.need, 3);
+  cancelPending(s.g); assert.equal(s.g.pending.need, 3); // やめられない
+  payAll(s.g);
+  assert.equal(s.p1.deck.length, s.d1 - 3); assert.equal(s.p2.deck.length, s.d2);
+  assert.equal(s.p2.hand.length, 1); assert.equal(s.p2.exile.at(-1).name, '反射'); assert.equal(s.p2.grave.length, 3);
+  assert.equal(s.g.cur, 0); assert.equal(s.g.pending, null);
+});
+
+test('反射：使わなければ普通に受けて、手札に残る。払えない・跳ね返せないなら聞かれない', () => {
+  const s = reflScene(A('削3', T('mill', 3)));
+  useReflect(s.g, false);
+  assert.equal(s.p2.deck.length, s.d2 - 3); assert.ok(s.p2.hand.some(c => c.uid === 'rf'));
+  assert.equal(reflScene(A('削3', T('mill', 3)), 2).g.pending, null);
+  assert.equal(reflScene(A('引', T('draw', 2))).g.pending, null);
+});
+
+test('反射：跳ね返すのは選んだ1つだけ。残りはそのまま発動する', () => {
+  const s = reflScene(A('二段', T('mill', 2), T('force', 1), T('draw', 1)));
+  useReflect(s.g, true);
+  assert.equal(s.g.pending.kind, 'texts'); assert.deepEqual(s.g.pending.fi, [0, 1]); // 引くは選べない
+  chooseTexts(s.g, [1]); assert.equal(s.g.pending.need, 1); payAll(s.g);
+  assert.equal(s.p2.deck.length, s.d2 - 2);      // 削る2は受ける
+  assert.equal(s.p1.deck.length, s.d1 - 1 - 1);  // 押し付けが返って1枚、自分の「引く」で1枚
+});
+
+test('反射：止める・手札破壊・墓地除外・戻すも、撃った側に返る', () => {
+  const l = reflScene(A('封', T('lock'))); useReflect(l.g, true); payAll(l.g);
+  assert.equal(l.g.pending.kind, 'pick'); assert.equal(l.g.pending.who, 1); assert.equal(l.g.pending.src[0], 0);
+  const h = reflScene(A('捨', T('hdisc', 2))), n = h.p1.hand.length; useReflect(h.g, true); payAll(h.g);
+  assert.equal(h.p1.hand.length, n - 2);
+  const x = reflScene(A('除', T('hexile', 1))); useReflect(x.g, true); payAll(x.g);
+  assert.equal(x.g.pending.who, 0); // 撃った側が、自分の手札から選んで除外する
+  const r = reflScene(A('戻', { ...T('mill', 2), ret: true })); r.p1.exile.push({ ...F(1), uid: 'z' }); useReflect(r.g, true); payAll(r.g);
+  assert.equal(r.p1.deck.length, r.d1 - 2); assert.ok(r.p1.exile.some(c => c.uid === 'z')); // 回復しない
+});
+
+test('反射：跳ね返して山札が0枚になれば、撃った側の負け。誘発は起きない', () => {
+  const s = reflScene(A('削3', T('mill', 3)));
+  s.p1.deck = s.p1.deck.slice(0, 3); useReflect(s.g, true); payAll(s.g);
+  assert.equal(s.g.winner, 1);
+  const f = reflScene(A('押', T('force', 1))); f.p1.deck[0] = { ...AT('誘', T('mill')), uid: 'tr' };
+  useReflect(f.g, true); payAll(f.g);
+  assert.equal(f.g.pending, null); assert.ok(f.p1.hand.some(c => c.uid === 'tr'));
+});
+
+test('反射は単独のカード。自分の番には使えない', () => {
+  assert.deepEqual(normalizeCard({ type: 'atk', auto: true, texts: [T('mill', 3), { ...T('refl'), trig: true }] }).texts, [T('refl')]);
+  const g = game([A('反射', T('refl')), F(1)], []); tryPlay(g, 'hand', uidOf(me(g), 'hand', '反射'));
+  assert.equal(g.pending, null); assert.equal(me(g).hand.length, 3);
+});
+
+test('金（♦）の場：反射には♦の場がいる。軽減で1安くなり、止められると使えない。能力は付けられない', () => {
+  assert.equal(reflScene(A('削3', T('mill', 3)), 4, null).g.pending, null);
+  assert.equal(reflScene(A('削3', T('mill', 3)), 4, F(3)).g.pending, null);
+  const s = reflScene(A('削3', T('mill', 3)), 4, F(4, { fx: 'disc' })); useReflect(s.g, true); assert.equal(s.g.pending.need, 2);
+  const m = reflScene(A('削1', T('mill')), 4, F(4, { fx: 'disc' })); useReflect(m.g, true); assert.equal(m.g.pending.need, 1); // 最低1
+  assert.equal(reflScene(A('削1', T('mill')), 4, F(3, { adds: [4] })).g.pending.kind, 'reflect'); // 足した色でもよい
+  assert.equal(normalizeCard(F(4, { fx: 'abil' })).fx, undefined); assert.equal(normalizeCard(F(4, { fx: 'disc' })).fx, 'disc');
+  const l = reflScene(A('削1', T('mill'))); useReflect(l.g, false);
+  l.p2.field[0].lock = { exp: 99 }; l.p1.hand.push({ ...A('削1', T('mill')), uid: 'n2' }); tryPlay(l.g, 'hand', 'n2'); payAll(l.g);
+  assert.equal(l.g.pending, null);
 });

@@ -158,7 +158,8 @@ header{font-size:14px}.board .stats{--fs:1;font-size:14px}
 .card .cardtitle{align-items:flex-start;gap:5px;line-height:1.2;flex:none}.card .cardtitle span:first-child{overflow-wrap:anywhere;text-wrap:balance}.card .cost{flex:none}
 /* 絵柄は、うすくしてカードの真ん中に固定する。文と場所を取り合わない。大きさはカードの幅から決める */
 .card{container-type:inline-size}
-.card .emblem{position:absolute;inset:0;z-index:0;display:grid;place-items:center;font:min(56cqw,62cqh)/1 Georgia;color:var(--suit);opacity:.35;pointer-events:none}
+.card .emblem{position:absolute;inset:0;z-index:0;display:grid;place-items:center;font:min(56cqw,62cqh)/1 Georgia;opacity:.35;pointer-events:none}
+.card .emblem svg{width:1em;height:1em}.card .emblem .chipmark{width:1.3em;height:1.3em}
 .card>:is(.cardtitle,.effects,.tag){position:relative;z-index:1}
 .card .effect.faded{opacity:.6} /* 使えない効果。絵柄に重なっても読める濃さ */
 .card .effects{flex:0 1 auto;min-height:0;max-height:none;margin:auto 7px 0;padding:4px 1px 6px;border-top:1px solid #c9b899;line-height:1.35}

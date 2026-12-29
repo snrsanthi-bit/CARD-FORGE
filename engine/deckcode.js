@@ -8,7 +8,7 @@
 //   自由記述の名前があれば、末尾に「~名前」
 import { VERBS, normalizeCard } from './rules.js';
 
-const V2C = { mill: 'm', gexile: 'g', bexile: 'b', draw: 'd', force: 'f', lock: 'l', hdisc: 'h', hexile: 'x' };
+const V2C = { mill: 'm', gexile: 'g', bexile: 'b', draw: 'd', force: 'f', lock: 'l', hdisc: 'h', hexile: 'x', refl: 'c' };
 const C2V = Object.fromEntries(Object.entries(V2C).map(([v, c]) => [c, v]));
 C2V.r = 'recycle'; // 旧形式の動詞「戻す」。normalizeCard で「引く」に置き換わる
 const VERSION = '1';

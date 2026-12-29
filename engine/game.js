@@ -1,6 +1,6 @@
 // 対戦の進行。状態 g を受け取って書き換える純粋なロジック（DOMに触れない）。
 // 画面側は、操作の前後で render するだけ。
-import { cfg, VERBS, tReq, costOf, cCost, fieldColors, trigPayOf } from './rules.js';
+import { cfg, VERBS, tReq, costOf, cCost, fieldColors, trigPayOf, isRefl, canRefl, reflPay } from './rules.js';
 
 // 画面側が差し込むフック。save は「元に戻す」用のスナップショット、notify はエラー表示
 export const hooks = { save: null, notify: null };
@@ -43,7 +43,7 @@ export function createGame(seats, { rng = Math.random, first, coin = first == nu
 
 // ---- 色 ----
 export function avail(p) {
-  const c = { 1: 0, 2: 0, 3: 0 }; let r = 0;
+  const c = { 1: 0, 2: 0, 3: 0, 4: 0 }; let r = 0;
   // 場のカードは、止められていなければ自分の色を全部同時に出す（r は旧形式の名残で常に0）
   p.field.forEach(f => { if (f.lock) return; fieldColors(f.card).forEach(k => { c[k] = (c[k] || 0) + 1; }); });
   return [c, r];
@@ -55,7 +55,7 @@ export function ok(p, req) {
   for (const k in need) d += Math.max(0, need[k] - (c[k] || 0));
   return d <= r;
 }
-export const fireIdx = (p, c) => (c.texts || []).map((t, i) => ok(p, tReq(t)) ? i : -1).filter(i => i >= 0);
+export const fireIdx = (p, c) => (c.texts || []).map((t, i) => !VERBS[t.v].hand && ok(p, tReq(t)) ? i : -1).filter(i => i >= 0);
 // 場の効果 fx（'disc' 軽減／'abil' 能力）が、基本の色 k で働いているか。何枚あっても1回分。止められている場は働かない
 export const fxOn = (p, fx, k) => p.field.some(f => !f.lock && f.card.fx === fx && f.card.color === k);
 // 軽減：軽減の場がある色を、発動するテキストが使うなら、その色1つにつきコスト-1。攻撃カードは最低1
@@ -72,7 +72,7 @@ export function minCost(p, c) {
   const fi = fireIdx(p, c);
   return fi.length ? Math.min(...fi.map(i => costP(p, c, [i]))) : costP(p, c, []);
 }
-export const canPay = (p, c, z) => p.hand.length - (z === 'hand' ? 1 : 0) >= minCost(p, c);
+export const canPay = (p, c, z) => !isRefl(c) && p.hand.length - (z === 'hand' ? 1 : 0) >= minCost(p, c);
 // 誘発できるか：誘発付きの攻撃カードなら、場の色に関係なく誘発できる（中のテキストは色がある分だけ発動）
 // 場の色の条件はないが、誘発を付けたテキストが1つも発動できない（色がない）なら誘発しない（使っても何も起きないため）
 // have：コストに払える手札の枚数。テキストごとにコストが違うので、払えるものだけを数える
@@ -153,7 +153,7 @@ export function endTurn(g) {
 // ---- カードを使う：テキスト選択 → コスト → 対象選択 → 解決 ----
 export function tryPlay(g, z, u) {
   if (g.winner != null || g.pending || g.res) return;
-  const p = me(g), card = p[z].find(c => c.uid === u); if (!card) return;
+  const p = me(g), card = p[z].find(c => c.uid === u); if (!card || isRefl(card)) return; // 反射は自分の番には使えない
   if (card.type !== 'field') {
     const fi = fireIdx(p, card);
     if (fi.length > 1) { g.pending = { kind: 'texts', zone: z, uid: u, on: fi.slice(), fi, who: g.cur }; return; }
@@ -180,8 +180,34 @@ function doPlay(g, z, u, costs, only) {
   }
   if (card.type === 'field') { p.field.push({ card, lock: null }); return; }
   pushFrame(g, card, g.cur, only || fireIdx(p, card));
-  resolve(g);
+  if (!askReflect(g)) resolve(g);
 }
+// ---- 反射：相手の番に、相手が攻撃カードを使ったとき（効果が出る前）、手札から使う ----
+// 跳ね返せるテキストの番号。have はコストに払える手札（反射のカード自身では払えない）
+// コストは枚数と同じ数。♦の軽減の場があれば1安い（最低1）
+export const reflCost = (p, t) => Math.max(cfg.minAtk, reflPay(t) - (fxOn(p, 'disc', 4) ? cfg.fieldDisc : 0));
+export const reflIdx = (p, fr, have = p.hand.length - 1) => ok(p, VERBS.refl.colors) ? fr.only.filter(i => canRefl(fr.card.texts[i]) && reflCost(p, fr.card.texts[i]) <= have) : [];
+const topFrame = g => g.res[g.res.length - 1];
+function askReflect(g) {
+  const who = 1 - g.cur, P = g.ps[who], c = P.hand.find(isRefl);
+  if (!c || !reflIdx(P, topFrame(g)).length) return false;
+  g.pending = { kind: 'reflect', who, uid: c.uid, card: topFrame(g).card };
+  return true;
+}
+/** 反射を使うかどうか（任意）。跳ね返せるテキストが2つ以上あれば、どれか1つを選ぶ */
+export function useReflect(g, yes) {
+  const pd = g.pending; if (!pd || pd.kind !== 'reflect') return;
+  g.pending = null;
+  if (!yes) return resolve(g);
+  save(g);
+  const fi = reflIdx(g.ps[pd.who], topFrame(g));
+  if (fi.length > 1) { g.pending = { kind: 'texts', reflect: true, single: true, card: pd.card, uid: pd.uid, on: [fi[0]], fi, who: pd.who }; return; }
+  payReflect(g, pd, fi[0]);
+}
+function payReflect(g, pd, i) {
+  g.pending = { kind: 'cost', reflect: true, card: pd.card, uid: pd.uid, i, who: pd.who, need: reflCost(g.ps[pd.who], pd.card.texts[i]), sel: [] };
+}
+
 const pushFrame = (g, card, owner, only) => { (g.res = g.res || []).push({ card, owner, i: 0, only, draw: null }); };
 
 function resolve(g) {
@@ -207,8 +233,10 @@ function resolveStack(g) {
     if (fr.i < fr.card.texts.length) {
       const t = fr.card.texts[fr.i]; fr.i++;
       if (!fr.only.includes(fr.i - 1)) { log(g, `  ${ok(p, tReq(t)) ? '発動しない（選ばなかった）' : '不発（色が足りない）'}：${VERBS[t.v].name}`); continue; }
-      if (t.ret) { fr.moved = fr.moved || 0; fr.retFrom = fr.moved; }
-      if (effect(g, t, fr, p, o) === 'wait') return;
+      const rf = fr.rf === fr.i - 1; // 跳ね返されたテキスト：撃った側と受ける側を入れ替えて解決する
+      if (rf) log(g, `  反射：${VERBS[t.v].name}が${p.name}に跳ね返る`);
+      if (t.ret && !rf) { fr.moved = fr.moved || 0; fr.retFrom = fr.moved; }
+      if ((rf ? effect(g, t, fr, o, p, true) : effect(g, t, fr, p, o)) === 'wait') return;
       continue;
     }
     p.exile.push(fr.card); g.res.pop();
@@ -216,8 +244,8 @@ function resolveStack(g) {
   g.res = null;
   checkLO(g);
 }
-function effect(g, t, fr, p, o) {
-  const n = t.n || 1, own = fr.owner, other = 1 - fr.owner;
+function effect(g, t, fr, p, o, rf) {
+  const n = t.n || 1, own = rf ? 1 - fr.owner : fr.owner, other = 1 - own;
   switch (t.v) {
     case 'mill': fr.draw = { who: other, left: n, done: 0, why: 'mill', to: 'grave' }; return drawSome(g, fr.draw);
     case 'gexile': {
@@ -280,6 +308,7 @@ export function chooseTexts(g, on) {
   let sel = on.filter(i => pd.fi.includes(i));
   if (pd.single) sel = sel.slice(0, 1);
   if (pd.trigger) return payTrigger(g, pd.card, pd.who, sel);
+  if (pd.reflect) return payReflect(g, pd, sel[0]);
   payFor(g, pd.zone, pd.uid, sel);
 }
 // コストのカード、または対象を確定する（pd.sel に uid が入っていること）
@@ -291,6 +320,14 @@ export function confirmPick(g) {
     P.hand = P.hand.filter(c => !pd.sel.includes(c.uid)); P.grave.push(...m);
     log(g, `  コストとして${m.map(c => c.name).join('、')}を墓地へ`);
     pushFrame(g, pd.card, pd.who, pd.only); return resolve(g);
+  }
+  if (pd.kind === 'cost' && pd.reflect) {
+    g.pending = null;
+    const P = g.ps[pd.who], c = P.hand.find(x => x.uid === pd.uid), m = P.hand.filter(x => pd.sel.includes(x.uid));
+    P.hand = P.hand.filter(x => x !== c && !m.includes(x)); P.grave.push(...m); P.exile.push(c);
+    topFrame(g).rf = pd.i; g.reflN = (g.reflN || 0) + 1;
+    log(g, `  ${P.name}が「${c.name}」を使用`); log(g, `  コストとして${m.map(x => x.name).join('、')}を墓地へ`);
+    return resolve(g);
   }
   if (pd.kind === 'cost') { g.pending = null; return doPlay(g, pd.zone, pd.uid, pd.sel, pd.only); }
   const [pi, z] = pd.src, P = g.ps[pi];
@@ -307,7 +344,8 @@ export function confirmPick(g) {
   g.pending = null; resolve(g);
 }
 // やめられるのは、自分で使い始めたカードのテキスト選択とコストだけ
-export const cancelPending = g => { if (g.pending && ((g.pending.kind === 'cost' && !g.pending.trigger) || (g.pending.kind === 'texts' && !g.pending.trigger))) g.pending = null; };
+export const canCancel = pd => !!pd && ['cost', 'texts'].includes(pd.kind) && !pd.trigger && !pd.reflect;
+export const cancelPending = g => { if (canCancel(g.pending)) g.pending = null; };
 // 選択の候補（UIとbotの両方で使う）
 export function pendingItems(g) {
   const pd = g.pending; if (!pd || !pd.need) return [];
