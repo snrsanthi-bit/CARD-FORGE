@@ -67,7 +67,7 @@ export const STEPS = [
     target: () => document.querySelector('[data-a=end]'), allow: { end: true },
     done: ({ G }) => G.pending && G.pending.kind === 'trigger' && G.pending.who === 0 },
   { part: 1, title: '誘発', view: 'play',
-    text: '相手に引かされたカードは<b>誘発</b>付きでした。誘発は、<b>相手の番に、相手の効果で山札から離れた瞬間</b>（引かされた・削られた・除外された）に、<b>手札を1枚払って</b>使えます。自分の番に引いたときは誘発しません。<b>「誘発で使う」</b>を押して、コストには<b>「強襲」</b>を選びましょう。',
+    text: '相手に引かされたカードは<b>誘発</b>付きでした。誘発は、<b>相手の番に、相手の効果で山札から離れた瞬間</b>（引かされた・削られた・除外された）に、<b>手札を1枚払って</b>使えます（3枚以上動かすテキストは2枚）。自分の番に引いたときは誘発しません。<b>「誘発で使う」</b>を押して、コストには<b>「強襲」</b>を選びましょう。',
     target: c => document.querySelector('.modal [data-a=trigY]') || c.pickEl('強襲'), allow: { trigger: true, pay: '強襲' },
     done: ({ G }) => inExile(G, '誘発・連撃') },
   { part: 1, title: 'とどめ', view: 'play',
