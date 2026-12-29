@@ -525,3 +525,10 @@ test('誘発のコストは取り消せない（使うと決めたあとに戻�
   cancelPending(g);
   assert.equal(g.pending.kind, 'cost');
 });
+
+test('先攻：指定すればその席から。省けばコイントスで、ログにもそう出る', () => {
+  const seats = () => [0, 1].map(() => ({ deckName: 'd', cards: TEMPLATES[0].cards }));
+  for (const f of [0, 1]) { const g = createGame(seats(), { first: f }); assert.equal(g.cur, f); assert.ok(!JSON.stringify(g.log).includes('コイントス')); }
+  assert.equal(createGame(seats(), { rng: () => .1 }).cur, 0);
+  const g = createGame(seats(), { rng: () => .9 }); assert.equal(g.cur, 1); assert.ok(JSON.stringify(g.log).includes('コイントス'));
+});
