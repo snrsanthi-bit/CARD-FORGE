@@ -36,7 +36,6 @@ nav button.current{border-color:transparent;border-bottom:2px solid var(--gold)}
 .cost{background:#391921;color:#ffe6b5}
 .stripe{margin:0 5px;height:5px}
 .effects{padding:4px 8px 7px;font:600 calc(10px*var(--fs))/1.3 sans-serif}
-.emblem{font:clamp(20px,3.7vh,38px)/1 Georgia;color:var(--suit);border:0;margin:0 7px;background:linear-gradient(90deg,transparent,#ad854a,transparent) bottom/100% 1px no-repeat}
 .card.back,.deckglyph,.light .card.back{background:repeating-linear-gradient(45deg,#dbb87621 0 1px,transparent 1px 7px),repeating-linear-gradient(-45deg,#dbb87621 0 1px,transparent 1px 7px),#191617;color:#e4c084;border:1px solid #d1a766;box-shadow:inset 0 0 0 3px #191617,inset 0 0 0 4px #ae874d,0 4px 7px #170609}
 .card.back:before{inset:9px;border:1px solid #bf975b;border-radius:45%;background:radial-gradient(ellipse,#201618 45%,transparent 47%)}
 .card.back:after{content:'♠';position:absolute;font: 38px Georgia;text-shadow:0 2px #000}
@@ -55,7 +54,7 @@ button.primary{background:linear-gradient(110deg,#c29653,#f1d69c,#d7ae69);border
 .light .resource{background:#38151c}.light .side .empty{color:#d9b98f}
 .light .slot.sel,.light .chips button.current{background:#faedcc}
 @media(max-width:1150px){.side,.side.active{grid-template-columns:125px minmax(0,1fr);padding:12px}.actions{gap:5px}.actions label{display:block}.resource{padding:4px}.actions .primary{padding-inline:9px}}
-@media(max-height:760px){.identity{flex-direction:row}.avatar{height:38px}.identity b{font-size:13px}.side,.side.active{padding:11px}.zones{gap:3px}.cardtitle{padding:3px 7px}.emblem{font-size:19px}.effects{padding:2px 7px 5px}}
+@media(max-height:760px){.identity{flex-direction:row}.avatar{height:38px}.identity b{font-size:13px}.side,.side.active{padding:11px}.zones{gap:3px}.cardtitle{padding:3px 7px}.effects{padding:2px 7px 5px}}
 
 main{display:block}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
@@ -129,7 +128,7 @@ nav [data-fx][aria-pressed=true]{color:var(--gold)}
 .pane.preview .card{width:min(100%,24dvh,200px);height:auto;aspect-ratio:2/3}
 }
 @media(min-width:761px) and (min-height:481px) and (max-height:800px){.pane.preview{gap:7px;padding:10px 12px}.pane.preview>button{padding:6px 8px;font-size:calc(12px*var(--fs))}.pane.preview h2{font-size:calc(18px*var(--fs))}.pane.preview .total{padding:6px 0}}
-@media(min-width:761px) and (min-height:481px) and (max-height:620px){.pane.preview{gap:6px}.pane.preview h2{display:none}.pane.preview .cardtitle{font-size:calc(14px*var(--fs));padding:7px 8px}.pane.preview .emblem{font-size:44px}.pane.preview .effects{font-size:calc(11.5px*var(--fs));padding:6px 8px}}
+@media(min-width:761px) and (min-height:481px) and (max-height:620px){.pane.preview{gap:6px}.pane.preview h2{display:none}.pane.preview .cardtitle{font-size:calc(14px*var(--fs));padding:7px 8px}.pane.preview .effects{font-size:calc(11.5px*var(--fs));padding:6px 8px}}
 @media(min-width:761px) and (max-width:1150px){.builder{grid-template-columns:240px minmax(0,1fr) 200px;gap:9px}}
 
 /* ルールを見ながら編集（PC）。幅が足りないときは、プレビューのカードをたたんでその上に置く */
@@ -155,13 +154,15 @@ li.now{margin-left:-8px!important}
 header{font-size:14px}.board .stats{--fs:1;font-size:14px}
 /* 名前の列：BOTの札は途中で折らず、長いデッキ名で列を押し広げない */
 .board .botbadge{display:inline-block;white-space:nowrap}.board .identity{min-width:0;max-width:100%}.board .identity>div:last-child{min-width:0}.board .avatar{flex:none}.board .deckname{max-width:100%}
-/* カードの中身：名前・絵柄・効果・状態を上から順に並べ、重ねない。足りないときは絵柄から縮む */
+/* カードの中身：名前・効果・状態を上から順に並べる。絵柄はその後ろに敷く */
 .card .cardtitle{align-items:flex-start;gap:5px;line-height:1.2;flex:none}.card .cardtitle span:first-child{overflow-wrap:anywhere;text-wrap:balance}.card .cost{flex:none}
-.card .emblem{flex:1 1 0;min-height:0;overflow:hidden;background:none;line-height:1}
-.card .effects{flex:0 1 auto;min-height:0;max-height:none;margin:0 7px;padding:4px 1px 6px;border-top:1px solid #c9b899;line-height:1.35}
-.card .tag{position:static;flex:none;align-self:flex-end;margin:auto 6px 5px}
-/* 文字が「大」のときは、絵柄を省いて効果文に場所を回す */
-html[data-font-size=large] .card .emblem{display:none}
+/* 絵柄は、うすくしてカードの真ん中に固定する。文と場所を取り合わない。大きさはカードの幅から決める */
+.card{container-type:inline-size}
+.card .emblem{position:absolute;inset:0;z-index:0;display:grid;place-items:center;font:min(56cqw,62cqh)/1 Georgia;color:var(--suit);opacity:.35;pointer-events:none}
+.card>:is(.cardtitle,.effects,.tag){position:relative;z-index:1}
+.card .effect.faded{opacity:.6} /* 使えない効果。絵柄に重なっても読める濃さ */
+.card .effects{flex:0 1 auto;min-height:0;max-height:none;margin:auto 7px 0;padding:4px 1px 6px;border-top:1px solid #c9b899;line-height:1.35}
+.card .tag{flex:none;align-self:flex-end;margin:0 6px 5px}
 
 @media(min-width:761px) and (min-height:481px){html[data-font-size=large] .pane.preview .card{aspect-ratio:4/5}}
 
@@ -191,11 +192,9 @@ nav .font-sizemenu button[aria-pressed=true]{background:#e5c58b20;border-color:v
 .board .card.back{width:calc(var(--h)*2/3)}.board .card.back:after{font-size:min(30px,34cqh)}
 /* 中の文字と絵柄はカードの幅から決める */
 .board .cardtitle{font-size:clamp(calc(11px*var(--fs)),11cqw,18px);line-height:1.2}
-/* 絵柄は、全部入る高さがないときは枠の外の列へ送って隠す（半分だけ見えるのを防ぐ） */
-.board .emblem{font-size:24cqw;display:flex;flex-flow:column wrap;justify-content:center;align-content:flex-start;align-items:center}.board .emblem:before{content:'';flex:0 0 1px;width:100%}
 .board .effects{font-size:clamp(calc(10px*var(--fs)),9cqw,15px)}
 .board .cost{font-size:clamp(11px,10cqw,15px);min-width:1.55em;height:1.55em}
-html[data-font-size=large] .board .card{--cw:102px}html[data-font-size=large] .board .effects{margin-top:auto}
+html[data-font-size=large] .board .card{--cw:102px}
 /* BOTの裏向きの手札は低くして、その分を場・墓地と自分の手札に回す */
 .board:has(>.top.hidehand .botbadge){grid-template-rows:minmax(0,.8fr) auto minmax(0,1fr)}
 .board>.top.hidehand:has(.botbadge) .zones{grid-template-rows:minmax(0,.45fr) minmax(0,1fr)}
@@ -226,11 +225,12 @@ html[data-font-size=large] .board .card{--cw:102px}html[data-font-size=large] .b
 .decks section{margin-bottom:26px}.decks h2{font-size:22px;margin:0 0 10px}.decks h2 small{font:400 calc(13px*var(--fs)) sans-serif;letter-spacing:0;color:var(--dim);margin-left:10px}
 .deckgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:14px}
 .deckcard{display:flex;gap:14px;padding:14px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
-.deckcard .card{flex:none;width:calc(112px*var(--fs));min-height:calc(168px*var(--fs));height:auto;align-self:flex-start}
-.deckcard .card .emblem{font-size:38px;display:grid;place-items:center}.deckcard .card.noface{border-style:dashed;background:none;box-shadow:none}
+.deckcard .card{flex:none;max-height:none;width:calc(112px*var(--fs));min-height:calc(168px*var(--fs));height:auto;align-self:flex-start}
+.deckcard .card .effects{flex:none} /* 効果文が長いときは、切らずにカードを伸ばす */
+.deckcard .card.noface{border-style:dashed;background:none;box-shadow:none}
 .deckinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.deckinfo h3{margin:0;font:700 calc(17px*var(--fs))/1.35 var(--serif);overflow-wrap:anywhere}
 .deckcolors{display:flex;gap:12px;font-size:calc(12px*var(--fs));color:var(--dim)}.deckinfo p{margin:0;line-height:1.6}.deckinfo .short{color:var(--red)}
-.deckinfo .flex{margin-top:auto;padding-top:6px}.deckinfo .flex button{min-height:42px;padding:6px 14px;white-space:nowrap}html[data-font-size=large] .deckcard .card .emblem{display:grid}html[data-font-size=large] .deckcard .card .effects{margin-top:0}
+.deckinfo .flex{margin-top:auto;padding-top:6px}.deckinfo .flex button{min-height:42px;padding:6px 14px;white-space:nowrap}
 button.link{background:none;border:0;padding:2px 0;color:var(--gold);text-decoration:underline;font-size:calc(13px*var(--fs))}
 .deckadd{display:flex;flex-direction:column;justify-content:center;gap:10px;padding:16px;border:1px dashed var(--sb);border-radius:6px}.deckadd button{min-height:46px}
 .deckline{margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:4px;line-height:1.6}
