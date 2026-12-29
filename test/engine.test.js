@@ -31,15 +31,15 @@ test('20枚ちょうどでないデッキは対戦に使えない', () => {
   assert.match(deckProblem([...TEMPLATES[0].cards, F(1)]), /21枚/);
 });
 
-test('コスト：攻撃カードは最低1、枚数+1、テキスト追加+1、引くは+2', () => {
+test('コスト：攻撃カードは最低1、枚数+1、テキスト追加+1、引くは+1', () => {
   setCfg(DEF_CFG);
   assert.equal(cCost(A('', T('mill'))), 1);
   assert.equal(cCost(A('', T('mill', 2))), 1);
-  assert.equal(cCost(A('', T('draw'))), 2);
-  assert.equal(cCost(A('', T('draw', 2))), 3);
+  assert.equal(cCost(A('', T('draw'))), 1);
+  assert.equal(cCost(A('', T('draw', 2))), 2);
   assert.equal(cCost(F(1)), 0); // 場のカードは0のまま
   assert.equal(cCost(A('', T('mill', 3))), 2);
-  assert.equal(cCost(A('', T('mill'), T('draw'))), 3);
+  assert.equal(cCost(A('', T('mill'), T('draw'))), 2);
   assert.equal(cCost(A('', T('lock', 1, { period: 'long' }))), 1);
   assert.equal(cCost(F(1, { adds: [3], resist: true })), 2);
   assert.equal(cCost(F(1, { adds: [2, 3] })), 2);
@@ -52,7 +52,7 @@ test('コスト：攻撃カードは最低1、枚数+1、テキスト追加+1、
 
 test('コストの数値の変更が反映される', () => {
   setCfg({ ...DEF_CFG, addText: 3 });
-  assert.equal(cCost(A('', T('mill'), T('draw'))), 5);
+  assert.equal(cCost(A('', T('mill'), T('draw'))), 4);
   setCfg(DEF_CFG);
   assert.equal(cfg.addText, 1);
 });
@@ -278,8 +278,8 @@ test('自分のターンのドローでは誘発しない（ターン開始・�
   const g = game([F(3), A('補給', T('draw')), F(1), AT('誘発削り', T('mill', 2)), AT('誘発削り', T('mill', 2))], []);
   const p1 = me(g);
   tryPlay(g, 'hand', uidOf(p1, 'hand', '青の場'));
-  p1.hand.push({ ...F(2), uid: 'pay' }, { ...F(2), uid: 'pay2' }); // コスト2用
-  tryPlay(g, 'hand', uidOf(p1, 'hand', '補給')); g.pending.sel = ['pay', 'pay2']; confirmPick(g); // 自分の「引く」で誘発カードを引く
+  p1.hand.push({ ...F(2), uid: 'pay' }); // コスト1用
+  tryPlay(g, 'hand', uidOf(p1, 'hand', '補給')); g.pending.sel = ['pay']; confirmPick(g); // 自分の「引く」で誘発カードを引く
   assert.equal(g.pending, null);
   endTurn(g); endTurn(g); // 3ターン目のドローでも誘発カードを引く
   assert.equal(g.pending, null);

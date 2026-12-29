@@ -10,7 +10,7 @@ export const COLORS = [1, 2, 3];
 // 場の色の条件はない。中のテキストは場に色がある分だけ発動する。自分で使うときは、誘発を付けたテキスト1つにつきコスト+2
 
 // コストの数値。UIの「コストの数値」から書き換えられる（Object.assignで中身を更新する）
-export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 2, minAtk: 1, fieldFx: 1, fieldDisc: 1, decay: true, trigPay: 1, trigBig: 3, trigPayBig: 2 };
+export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 1, minAtk: 1, fieldFx: 1, fieldDisc: 1, decay: true, trigPay: 1, trigBig: 3, trigPayBig: 2 };
 export const cfg = { ...DEF_CFG };
 export function setCfg(c) {
   const o = { ...DEF_CFG };
@@ -59,7 +59,7 @@ export function tUp(t) {
   const v = VERBS[t.v];
   let s = 0;
   if (v.count) s += ((t.n || 1) - 1) * cfg.step;
-  if (t.v === 'draw') s += cfg.drawBase; // 引くは手札が増えるぶん重い（軽いと墓地から回し続けて1ターンで勝ててしまう）
+  if (t.v === 'draw') s += cfg.drawBase; // 引くは手札が増えるぶん重い（0だと墓地から回し続けて1ターンで勝ててしまう）
   if (v.sel && t.sel === 'any') s += cfg.anySel;
   if (v.period && t.period === 'long') s += cfg.lockLong;
   return s;
