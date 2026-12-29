@@ -31,7 +31,7 @@ export const VERBS = {
   lock:   { name: '止める',         colors: [1, 3], period: 1, d: t => `相手の場の1枚を${t.period === 'long' ? '相手の次のターン終了まで' : 'このターンの間'}止める` },
   hdisc:  { name: '捨てさせる',     colors: [1, 2], count: 1, d: t => `相手の手札からランダムに${t.n}枚を墓地へ` },
   hexile: { name: '除外させる',     colors: [2, 3], count: 1, d: t => `相手が選んだ手札${t.n}枚を除外` },
-  // 反射：自分の番には使えない。場に♦がいる。相手が攻撃カードを使ったとき、手札から使う（コストは跳ね返すテキストの枚数）
+  // 反射：自分の番には使えない。場に♦がいる。相手が攻撃カードを使ったとき、手札から使う（コストは reflPay）
   refl:   { name: '反射',           colors: [4],    hand: true, d: () => '相手の攻撃カードのテキスト1つを跳ね返す' },
 };
 
@@ -58,9 +58,9 @@ export const trigPayOf = t => (t.n || 1) >= cfg.trigBig ? cfg.trigPayBig : cfg.t
 // 反射のカードか。反射は単独のカードで、ほかのテキストやキーワードとは組み合わせられない
 // （付けるだけならタダなので、混ぜられると全部のカードに付けるのが得になってしまう）
 export const isRefl = c => !!c && c.type === 'atk' && (c.texts || []).some(t => t.v === 'refl');
-// 跳ね返せるテキストか。「引く」のような自分向けの効果は跳ね返せない。コストは枚数と同じ数の手札
+// 跳ね返せるテキストか。「引く」のような自分向けの効果は跳ね返せない。コストは誘発と同じ数え方
 export const canRefl = t => !['draw', 'refl'].includes(t.v);
-export const reflPay = t => t.n || 1;
+export const reflPay = t => trigPayOf(t);
 export const canRet = t => !!VERBS[t.v].count;
 
 // ---- コスト（＝手札から墓地へ送る枚数。攻撃カードは最低1、場のカードは0から） ----

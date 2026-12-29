@@ -184,7 +184,7 @@ function doPlay(g, z, u, costs, only) {
 }
 // ---- 反射：相手の番に、相手が攻撃カードを使ったとき（効果が出る前）、手札から使う ----
 // 跳ね返せるテキストの番号。have はコストに払える手札（反射のカード自身では払えない）
-// コストは枚数と同じ数。♦の軽減の場があれば1安い（最低1）
+// コストは誘発と同じ（2枚までのテキストは1枚、3枚以上は2枚）。♦の軽減の場があれば1安い（最低1）
 export const reflCost = (p, t) => Math.max(cfg.minAtk, reflPay(t) - (fxOn(p, 'disc', 4) ? cfg.fieldDisc : 0));
 export const reflIdx = (p, fr, have = p.hand.length - 1) => ok(p, VERBS.refl.colors) ? fr.only.filter(i => canRefl(fr.card.texts[i]) && reflCost(p, fr.card.texts[i]) <= have) : [];
 const topFrame = g => g.res[g.res.length - 1];
