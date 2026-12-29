@@ -52,3 +52,11 @@ test('戻すの付いたテキストが戻る。旧コードの動詞「戻す�
   const t = decodeDeck(old).cards[0].texts[0];
   assert.equal(t.v, 'draw'); assert.equal(t.n, 2); assert.ok(t.trig);
 });
+
+test('デッキの一文も一緒に届く。書いていなければコードは変わらない。長すぎる文は切る', () => {
+  const t = TEMPLATES[0], none = encodeDeck({ name: t.name, cards: t.cards });
+  assert.equal(decodeDeck(encodeDeck(t)).line, t.line);
+  assert.equal(decodeDeck(none).line, ''); assert.equal(encodeDeck({ name: t.name, cards: t.cards, line: '  ' }), none);
+  assert.equal(decodeDeck(encodeDeck({ ...t, line: 'あ'.repeat(99) + '\n' })).line.length, 40);
+  for (const x of TEMPLATES) { assert.ok(x.line.length <= 40, x.name); assert.ok(x.cards[x.face].type === 'atk'); }
+});

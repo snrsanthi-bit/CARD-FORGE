@@ -9,11 +9,12 @@ const mono = [F(1, { fx: 'abil' }), A('', T('mill')), F(1, { fx: 'disc' }), A(''
 // 誘発（青）：「引く」で手札を溜め、相手に引かされたり削られたりした瞬間に、手札1枚で撃ち返す
 const trigger = [F(3, { fx: 'abil' }), AT('', T('force', 2)), AT('', T('force', 2)), A('', T('draw', 3)), A('', T('draw')), A('', T('draw', 3)), A('', T('draw', 3)), F(3), AT('', T('force', 2)), F(3), AT('', T('force', 3)), AT('', T('force', 3)), AT('', T('force', 3)), AT('', T('force', 3)), A('', T('force', 3)), AT('', T('force', 3)), AT('', T('force', 3)), F(3, { fx: 'disc' }), AT('', T('force', 2)), F(3, { fx: 'disc' })];
 
+// line：何をして勝つデッキか（デッキ一覧に出す一文）　face：一覧に出す代表カードの位置　first：初めての人に勧める
 export const TEMPLATES = [
-  { id: 't-rush', name: '速攻（赤＋青）', desc: '削りとロックで押し切る', cards: rush },
-  { id: 't-control', name: 'コントロール（紫＋青）', desc: '引かせて手札を落とす', cards: control },
-  { id: 't-attrition', name: '消耗戦（赤＋紫）', desc: '底を抜き、手札を剥ぎ取る', cards: attrition },
-  { id: 't-mono', name: '単色削り（赤）', desc: '色事故なしで削るだけ', cards: mono },
-  { id: 't-trigger', name: '誘発（青）', desc: '手札を溜めて、引かされた瞬間に撃ち返す', cards: trigger },
+  { id: 't-rush', name: '速攻（赤＋青）', line: '毎ターン攻撃して相手の山札を削り、危ないときは相手の場を止めて逃げ切る', face: 8, first: true, cards: rush },
+  { id: 't-control', name: 'コントロール（紫＋青）', line: '相手にたくさん引かせて山札を減らし、増えた手札は捨てさせる', face: 12, first: true, cards: control },
+  { id: 't-attrition', name: '消耗戦（赤＋紫）', line: '山札を上と下の両方から減らし、相手の手札も奪って動けなくする', face: 14, cards: attrition },
+  { id: 't-mono', name: '単色削り（赤）', line: '赤だけを使い、迷わず毎ターン山札を削る', face: 9, cards: mono },
+  { id: 't-trigger', name: '誘発（青）', line: '自分の番は手札をためて、相手の番に攻撃されたら撃ち返す', face: 1, first: true, cards: trigger },
 ];
 export const templateById = id => TEMPLATES.find(t => t.id === id);
