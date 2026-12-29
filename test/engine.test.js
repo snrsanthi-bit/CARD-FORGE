@@ -573,15 +573,16 @@ function reflScene(card, n = 4, gold = F(4)) {
 }
 const payAll = g => { g.pending.sel = g.ps[g.pending.who].hand.filter(c => c.uid !== g.pending.uid).slice(0, g.pending.need).map(c => c.uid); confirmPick(g); };
 
-test('反射：相手の攻撃カードのテキストを跳ね返す。コストは枚数と同じ数の手札', () => {
+test('反射：相手の攻撃カードのテキストを跳ね返す。コストは誘発と同じで、3枚以上は手札2枚', () => {
   const s = reflScene(A('削3', T('mill', 3)));
   assert.equal(s.g.pending.kind, 'reflect'); assert.equal(s.g.pending.who, 1);
   useReflect(s.g, true);
-  assert.equal(s.g.pending.need, 3);
-  cancelPending(s.g); assert.equal(s.g.pending.need, 3); // やめられない
+  assert.equal(s.g.pending.need, 2);
+  cancelPending(s.g); assert.equal(s.g.pending.need, 2); // やめられない
   payAll(s.g);
   assert.equal(s.p1.deck.length, s.d1 - 3); assert.equal(s.p2.deck.length, s.d2);
-  assert.equal(s.p2.hand.length, 1); assert.equal(s.p2.exile.at(-1).name, '反射'); assert.equal(s.p2.grave.length, 3);
+  assert.equal(s.p2.hand.length, 2); assert.equal(s.p2.exile.at(-1).name, '反射'); assert.equal(s.p2.grave.length, 2);
+  const t = reflScene(A('削2', T('mill', 2))); useReflect(t.g, true); assert.equal(t.g.pending.need, 1); // 2枚までは手札1枚
   assert.equal(s.g.cur, 0); assert.equal(s.g.pending, null);
 });
 
@@ -589,7 +590,7 @@ test('反射：使わなければ普通に受けて、手札に残る。払え�
   const s = reflScene(A('削3', T('mill', 3)));
   useReflect(s.g, false);
   assert.equal(s.p2.deck.length, s.d2 - 3); assert.ok(s.p2.hand.some(c => c.uid === 'rf'));
-  assert.equal(reflScene(A('削3', T('mill', 3)), 2).g.pending, null);
+  assert.equal(reflScene(A('削3', T('mill', 3)), 1).g.pending, null);
   assert.equal(reflScene(A('引', T('draw', 2))).g.pending, null);
 });
 
@@ -631,7 +632,7 @@ test('反射は単独のカード。自分の番には使えない', () => {
 test('金（♦）の場：反射には♦の場がいる。軽減で1安くなり、止められると使えない。能力は付けられない', () => {
   assert.equal(reflScene(A('削3', T('mill', 3)), 4, null).g.pending, null);
   assert.equal(reflScene(A('削3', T('mill', 3)), 4, F(3)).g.pending, null);
-  const s = reflScene(A('削3', T('mill', 3)), 4, F(4, { fx: 'disc' })); useReflect(s.g, true); assert.equal(s.g.pending.need, 2);
+  const s = reflScene(A('削3', T('mill', 3)), 4, F(4, { fx: 'disc' })); useReflect(s.g, true); assert.equal(s.g.pending.need, 1);
   const m = reflScene(A('削1', T('mill')), 4, F(4, { fx: 'disc' })); useReflect(m.g, true); assert.equal(m.g.pending.need, 1); // 最低1
   assert.equal(reflScene(A('削1', T('mill')), 4, F(3, { adds: [4] })).g.pending.kind, 'reflect'); // 足した色でもよい
   assert.equal(normalizeCard(F(4, { fx: 'abil' })).fx, undefined); assert.equal(normalizeCard(F(4, { fx: 'disc' })).fx, 'disc');
