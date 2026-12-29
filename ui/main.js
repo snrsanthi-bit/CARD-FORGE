@@ -649,10 +649,39 @@ document.addEventListener('keydown',e=>{
  const t=e.target;if((e.key==='Enter'||e.key===' ')&&t.getAttribute&&t.getAttribute('role')==='button'&&t.dataset.a){e.preventDefault();act(t.dataset.a,t.dataset)}
 });
 /* デッキトラックのドラッグで並べ替え */
-document.addEventListener('dragstart',e=>{const r=e.target.closest&&e.target.closest('[data-drag]');if(!r)return;S.drag=+r.dataset.drag;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',r.dataset.drag)}catch(_){}});
-document.addEventListener('dragover',e=>{if(S.drag!=null&&e.target.closest&&e.target.closest('[data-drag]'))e.preventDefault()});
-document.addEventListener('drop',e=>{const r=e.target.closest&&e.target.closest('[data-drag]');if(!r||S.drag==null)return;e.preventDefault();const dk=edDeck();if(isTpl(dk.id))return;const D=dk.cards,from=S.drag,to=+r.dataset.drag;S.drag=null;if(from===to)return;const[x]=D.splice(from,1);D.splice(to,0,x);S.sel=to;persist();render()});
-document.addEventListener('dragend',()=>{S.drag=null});
+// カードの並べ替え（PCのドラッグ）。一覧の上下の端に近づけるほど速く自動でスクロールする。落とす場所には線を出す
+let dragPos=null,dropTo=null;
+const EDGE=80,DRAG_MAX=1; // 端から何pxで動き始めるか／1ミリ秒で動く最大px
+function markDrop(to){
+ dropTo=to;
+ document.querySelectorAll('[data-drag]').forEach(e=>{const on=to!=null&&to!==S.drag&&+e.dataset.drag===to;e.classList.toggle('dropup',on&&to<S.drag);e.classList.toggle('dropdown',on&&to>S.drag)});
+}
+function endDrag(){S.drag=dragPos=null;dragAt=0;markDrop(null);document.querySelector('.slot.dragging')?.classList.remove('dragging')}
+let dragAt=0;
+function dragScroll(now){
+ if(S.drag==null)return;
+ const dt=Math.min(50,Math.max(0,now-(dragAt||now)));dragAt=now;
+ const pane=document.querySelector('[data-drag]')?.closest('.pane');
+ if(pane&&dragPos){
+  const own=pane.scrollHeight>pane.clientHeight+1&&getComputedStyle(pane).overflowY!=='visible',r=pane.getBoundingClientRect(); // 一覧だけが動く画面と、ページごと動く画面がある
+  const top=own?Math.max(0,r.top):0,bottom=own?Math.min(innerHeight,r.bottom):innerHeight,{x,y}=dragPos;
+  const near=x<r.left||x>r.right?0:y<top+EDGE?-(top+EDGE-y):y>bottom-EDGE?y-(bottom-EDGE):0;
+  if(near)(own?pane:document.scrollingElement).scrollTop+=Math.sign(near)*Math.max(1,Math.min(1,Math.abs(near)/EDGE)*DRAG_MAX*dt);
+ }
+ requestAnimationFrame(dragScroll);
+}
+document.addEventListener('dragstart',e=>{const r=e.target.closest&&e.target.closest('[data-drag]');if(!r)return;S.drag=+r.dataset.drag;dragPos=null;r.classList.add('dragging');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',r.dataset.drag)}catch(_){}requestAnimationFrame(dragScroll)});
+document.addEventListener('dragover',e=>{
+ if(S.drag==null)return;
+ dragPos={x:e.clientX,y:e.clientY};
+ // カードの間や一覧の余白では、縦に一番近いカードに落とす
+ let r=e.target.closest&&e.target.closest('[data-drag]');
+ if(!r&&e.target.closest&&e.target.closest('.pane[data-p=list]')){let d=1/0;document.querySelectorAll('[data-drag]').forEach(x=>{const b=x.getBoundingClientRect(),k=Math.abs(b.top+b.height/2-e.clientY);if(k<d){d=k;r=x}})}
+ const to=r?+r.dataset.drag:null;if(to!==dropTo)markDrop(to);
+ if(dropTo!=null)e.preventDefault();
+});
+document.addEventListener('drop',e=>{if(S.drag==null||dropTo==null)return;e.preventDefault();const dk=edDeck(),D=dk.cards,from=S.drag,to=dropTo;endDrag();if(isTpl(dk.id)||from===to)return;const[x]=D.splice(from,1);D.splice(to,0,x);S.sel=to;persist();render()});
+document.addEventListener('dragend',endDrag);
 
 
 /* ================= フレンド戦とのつなぎ ================= */
