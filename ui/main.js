@@ -23,7 +23,7 @@ let lib = { mine: [
   { id: 'm-1', name: 'マイデッキ1', cards: clone(TEMPLATES[0].cards), line: TEMPLATES[0].line },
   { id: 'm-2', name: 'マイデッキ2', cards: clone(TEMPLATES[1].cards), line: TEMPLATES[1].line },
 ] };
-let setup = { p: [{ deck: 'm-1', ctl: 'human', lvl: 'hard' }, { deck: 't-control', ctl: 'bot', lvl: 'hard' }], speed: 700 };
+let setup = { p: [{ deck: 'm-1', ctl: 'human', lvl: 'hard' }, { deck: 't-control', ctl: 'bot', lvl: 'hard' }], speed: 700, first: null };
 const BOT_LVLS = ['normal', 'hard', 'max'];
 const lvlOf = st => BOT_LVLS.includes(st && st.lvl) ? st.lvl : 'hard';
 let S = { view: 'decks', deckView: 'decks', edit: 'm-1', sel: 0, hide: true, log: true, modal: null, msg: '', drag: null, light: false, simRes: null, simN: 100, showBot: false, page: 'list', move: null, menu: false, dock: false };
@@ -109,7 +109,7 @@ function setupProblem() {
 function newGame() {
   if (botTimer) { clearTimeout(botTimer); botTimer = null; }
   if (setupProblem()) { G = null; hist = []; return false; }
-  G = createGame(setup.p.map(st => { const dk = deckById(st.deck); return { deckName: dk.name, cards: dk.cards, ctl: st.ctl }; }));
+  G = createGame(setup.p.map(st => { const dk = deckById(st.deck); return { deckName: dk.name, cards: dk.cards, ctl: st.ctl }; }), { first: setup.first === 0 || setup.first === 1 ? setup.first : null }); // null はコイントス
   G.ps.forEach((p, i) => { p.lvl = lvlOf(setup.p[i]); }); // BOTの強さ
   hist = [];
   return true;
@@ -224,6 +224,22 @@ function coachH() {
   return `<div class="coach" role="dialog" aria-label="チュートリアル"><div class="coachhead"><span>チュートリアル　第${st.part}部 ${PART_NAMES[st.part]}　${k} / ${nth.length}</span><button type="button" data-a="tutSkip">スキップ</button></div>
   <h3>${st.title}</h3><p>${waiting ? st.wait : st.text}</p>${st.done ? '' : `<div class="flex" style="justify-content:flex-end"><button type="button" class="primary" data-a="tutNext">${S.tut.i === STEPS.length - 1 ? 'おしまい' : st.part === 1 && STEPS[S.tut.i + 1]?.part === 2 ? 'デッキ編集へ' : '次へ'}</button></div>`}</div>`;
 }
+// 光らせている場所だけを残して、周りを暗くする。カードや盤面の枠で影が切れないよう、一番外側に同じ大きさの枠を置いて位置を追いかける
+function tutSpot(els) {
+  if (!els.length) return;
+  const box = document.createElement('div'); box.className = 'tutorial-highlight'; box.setAttribute('aria-hidden', 'true');
+  document.querySelector('#root').append(box);
+  let last = '';
+  const follow = () => {
+    if (!box.isConnected) return;
+    const rs = els.map(e => e.getBoundingClientRect());
+    const L = Math.min(...rs.map(r => r.left)), T = Math.min(...rs.map(r => r.top)), R = Math.max(...rs.map(r => r.right)), B = Math.max(...rs.map(r => r.bottom));
+    const at = turned() ? [T, innerWidth - R, B - T, R - L] : [L, T, R - L, B - T], k = at.map(Math.round).join(); // 盤面を90度回しているときは、縦横を入れ替える
+    if (k !== last) { last = k; ['left', 'top', 'width', 'height'].forEach((n, i) => { box.style[n] = at[i] + 'px'; }); }
+    requestAnimationFrame(follow);
+  };
+  follow();
+}
 // 描画のたびに：光らせる、満たしていたら次へ
 function tutAfterRender() {
   const st = tutStep(); if (!st) return;
@@ -231,7 +247,12 @@ function tutAfterRender() {
   document.documentElement.style.setProperty('--coach', (document.querySelector('.coach')?.offsetHeight || 0) + 'px');
   let el = !tutWaiting(st) && st.target && st.target(tutCtx()); // 待っている間は光らせない
   if (S.zoom && G && G.tutorial) el = document.querySelector('.zoom [data-a=play]') || document.querySelector('.zoom .modalfoot [data-a=closeZ]'); // スマホで拡大中
-  if (el) el.classList.add('tut-hl');
+  if (el) {
+    el.classList.add('tut-hl');
+    const r = el.getBoundingClientRect();
+    if (r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) { if (Math.max(r.width, r.height) < 300) el.scrollIntoView({ block: 'center' }); } // 押す場所がスクロールの外なら、見える所まで動かす
+  }
+  tutSpot(el ? [el, ...(st.also && !S.zoom ? [st.also()].filter(Boolean) : [])] : []);
   // 説明は、光らせている場所と反対側に出す（重ならないように）
   const coach = document.querySelector('.coach');
   if (coach) { const r = el && el.getBoundingClientRect(); coach.classList.toggle('left', !!(r && r.left + r.width / 2 > innerWidth / 2)); coach.classList.toggle('up', !!(small() && r && !document.querySelector('.modal') && r.top + r.height / 2 > innerHeight / 2)); }
@@ -350,7 +371,7 @@ function commonModalH(){
   const seat=i=>{const st=setup.p[i],dk=deckById(st.deck);return`<div class="block"><div class="blockhead"><b>PLAYER ${i+1}</b><span>${isShared(st.deck)?'受け取ったデッキ':isTpl(st.deck)?'テンプレート':'マイデッキ'}</span></div>
    <p><label>デッキ <select id="su-d${i}" data-f="suDeck" data-i="${i}" class="nameinput">${deckOpts(st.deck)}</select></label></p>${lineH(dk)}${dk.cards.length!==20?`<p style="color:var(--red)">このデッキは${dk.cards.length}枚です（20枚が基準）</p>`:''}
    <div class="chips">${[['human','人が操作'],['bot','BOT']].map(([v,l])=>`<button type="button" class="chip${st.ctl===v?' current':''}" data-a="suCtl" data-i="${i}" data-v="${v}" aria-pressed="${st.ctl===v}">${l}</button>`).join('')}</div>${st.ctl==='bot'?`<p class="subtitle">BOTの強さ</p><div class="chips">${BOT_LVLS.map(v=>`<button type="button" class="chip${lvlOf(st)===v?' current':''}" data-a="suLvl" data-i="${i}" data-v="${v}" aria-pressed="${lvlOf(st)===v}">${LEVELS[v].name}</button>`).join('')}</div><p class="subtitle">${{normal:'目の前の盤面だけを見て、得な手を打つ',hard:'自分の山札は読み、相手の見えないカードは見えたカードから推測して先読みする',max:'相手の手札・山札の並びも全部見えている状態で先読みする'}[lvlOf(st)]}</p>`:''}</div>`};
-  return modalH('対戦設定',`<div class="block friendblock"><div class="blockhead"><b>フレンドと対戦</b></div><div class="flex"><span class="subtitle">リンクを送って、離れた友達と対戦します。</span><button type="button" data-a="${friend.room()?'openM':'frOpen'}" data-v="room">${friend.room()?'部屋に戻る':'部屋を作る'}</button></div></div>${seat(0)}${seat(1)}<div class="block"><div class="blockhead"><b>BOTの速さ</b></div><div class="chips">${[[1200,'ゆっくり'],[700,'普通'],[250,'速い']].map(([v,l])=>`<button type="button" class="chip${setup.speed===v?' current':''}" data-a="suSpeed" data-v="${v}">${l}</button>`).join('')}</div>
+  return modalH('対戦設定',`<div class="block friendblock"><div class="blockhead"><b>フレンドと対戦</b></div><div class="flex"><span class="subtitle">リンクを送って、離れた友達と対戦します。</span><button type="button" data-a="${friend.room()?'openM':'frOpen'}" data-v="room">${friend.room()?'部屋に戻る':'部屋を作る'}</button></div></div>${seat(0)}${seat(1)}<div class="block"><div class="blockhead"><b>先攻・後攻</b><span>PLAYER 1 から見て</span></div><div class="chips">${[['','ランダム'],['0','先攻'],['1','後攻']].map(([v,l])=>{const on=String(setup.first??'')===v;return`<button type="button" class="chip${on?' current':''}" data-a="suFirst" data-v="${v}" aria-pressed="${on}">${l}</button>`}).join('')}</div></div><div class="block"><div class="blockhead"><b>BOTの速さ</b></div><div class="chips">${[[1200,'ゆっくり'],[700,'普通'],[250,'速い']].map(([v,l])=>`<button type="button" class="chip${setup.speed===v?' current':''}" data-a="suSpeed" data-v="${v}">${l}</button>`).join('')}</div>
    <p class="subtitle">シミュレーション：両方を「ふつう」のBOTにして、上のデッキ同士で高速に対戦し、勝率を出します。</p><div class="flex"><select id="su-n" data-f="simN" class="nameinput" style="width:auto">${[50,100,300].map(n=>`<option value="${n}"${S.simN===n?' selected':''}>${n}戦</option>`).join('')}</select><button type="button" data-a="sim"${setupProblem()?' disabled':''}>シミュレーション</button></div></div>`,`${setupProblem()?`<span style="color:var(--red);font-size:calc(12px*var(--fs))">${esc(setupProblem())}</span>`:''}<button type="button" class="primary" data-a="new"${setupProblem()?' disabled':''}>この設定で対戦開始</button>`,'closeM');
  }
  if(S.modal==='room'&&friend.room())return roomH();
@@ -550,6 +571,7 @@ function act(a,d){
  case'suCtl':setup.p[i].ctl=d.v;break;
  case'suLvl':setup.p[i].lvl=d.v;break;
  case'suSpeed':setup.speed=+d.v;break;
+ case'suFirst':setup.first=d.v===''?null:+d.v;break;
  case'sim':if(setupProblem()){flash(setupProblem());break}runSim(S.simN||100);return persist();
  case'theme':S.light=!S.light;break;
  case'openM':S.modal=d.v;break;
@@ -569,7 +591,7 @@ function act(a,d){
  case'play':if(isBot(G.cur))return;tryPlay(G,d.z,d.u);break;
  case'end':if(isBot(G.cur))return;endTurn(G);break;
  case'undo':if(hist.length){if(botTimer){clearTimeout(botTimer);botTimer=null}G=restore(hist.pop());while(hist.length&&G.winner==null&&isBot(G.cur)&&G.ps.some(p=>p.ctl!=='bot'))G=restore(hist.pop());S.modal=null}break;
- case'new':if(!newGame()){S.view='play';S.modal='setup';flash(setupProblem());break}S.view='play';S.modal=null;break;
+ case'new':if(!newGame()){S.view='play';S.modal='setup';flash(setupProblem());break}S.view='play';S.modal=null;flash(`${setup.first==null?'コイントスの結果、':''}先攻は PLAYER ${G.first+1}${isBot(G.first)?'（BOT）':''}`);return;
  case'pick':{const pd=G.pending;if(!pd)break;const s=pd.sel,k=s.indexOf(d.u);if(k>=0)s.splice(k,1);else if(s.length<pd.need)s.push(d.u);else if(pd.need===1){s[0]=d.u}break}
  case'trigY':useTrigger(G,true);break;
  case'trigN':useTrigger(G,false);break;

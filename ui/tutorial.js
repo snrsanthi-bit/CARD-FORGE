@@ -27,7 +27,7 @@ const inExile = (g, name) => g.ps[0].exile.some(c => c.name === name);
 /**
  * 手順。
  *  title/text：説明。wait：相手の番などで待っている間の説明
- *  target(ctx)：光らせる要素
+ *  target(ctx)：光らせる要素（周りは暗くなる）　also()：一緒に明るく残す要素
  *  allow：操作してよいもの（play：使ってよいカード名と場所、pay：コストに選んでよいカード名、end：ターンエンド、trigger：誘発の判断）
  *  done(ctx)：満たしたら次へ。ないときは「次へ」ボタンで進む
  *  enter(ctx)：始めに一度だけ呼ばれる
@@ -90,6 +90,7 @@ export const STEPS = [
   { part: 2, title: 'カードを変える', view: 'edit',
     text: '一覧から<b>攻撃カード</b>を選び、<b>動詞</b>や<b>枚数</b>を変えてみましょう。<b>名前とコスト</b>が自動で変わります。強くするほどコストが上がります。テキストには<b>「誘発」か「戻す」</b>のどちらかを、場のカードには<b>「軽減」か「能力」</b>のどちらかを付けられます。',
     target: () => document.querySelector('.pane[data-p=edit]') || document.querySelector('.slots'), // スマホは一覧と編集が別の画面
+    also: () => document.querySelector('.pane[data-p=edit]') && document.querySelector('.slots')?.closest('.pane'), // PCは、選ぶ一覧も一緒に明るく残す
     enter: ({ S, edDeck }) => { S.page = 'list'; S.tut.snap = JSON.stringify(edDeck().cards); },
     done: ({ S, edDeck }) => JSON.stringify(edDeck().cards) !== S.tut.snap },
   { part: 2, title: '並び順', view: 'edit',

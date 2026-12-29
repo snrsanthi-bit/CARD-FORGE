@@ -25,8 +25,9 @@ export function log(g, m) {
  * seats: [{ deckName, cards, ctl: 'human' | 'bot' }, …] の2人分
  * 席に name を渡すとログの呼び名になり、id を渡すとカードの uid が「id＋並び順」に固定される（フレンド戦で、2台のカードを同じ名前で呼ぶため）
  * rng: 乱数（テストで固定するため差し替え可能）
+ * first: 先攻の席（0か1）。省くとコイントスで決める　coin: ログに「コイントスで」と出すか（フレンド戦は、先に決めた結果を first で渡す）
  */
-export function createGame(seats, { rng = Math.random, first } = {}) {
+export function createGame(seats, { rng = Math.random, first, coin = first == null } = {}) {
   const ps = seats.map((s, i) => ({
     name: s.name || 'P' + (i + 1), deckName: s.deckName, ctl: s.ctl === 'bot' ? 'bot' : 'human',
     deck: clone(s.cards).map((c, k) => (c.uid = s.id ? s.id + k : uid(), c)), hand: [], grave: [], exile: [], field: [],
@@ -35,7 +36,7 @@ export function createGame(seats, { rng = Math.random, first } = {}) {
   if (first == null) first = rng() < 0.5 ? 0 : 1;
   // res：解決中のカードのスタック（誘発が割り込むと上に積まれる）。空のときは null
   const g = { ps, cur: first, first, turn: 1, drew: false, winner: null, pending: null, res: null, log: [], botActs: 0, botPlan: null, rng };
-  log(g, `${ps[0].deckName} 対 ${ps[1].deckName}。コイントスで${ps[first].name}が先攻`);
+  log(g, `${ps[0].deckName} 対 ${ps[1].deckName}。${coin ? 'コイントスで' : ''}${ps[first].name}が先攻`);
   startTurn(g);
   return g;
 }

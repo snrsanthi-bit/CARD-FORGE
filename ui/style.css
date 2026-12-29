@@ -60,7 +60,7 @@ main{display:block}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .card.unpay{opacity:.55}
 .cardtitle span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--gold);color:#1d211d;padding:10px 16px;border-radius:4px;z-index:30;font-weight:700;box-shadow:0 8px 30px #0008}
+.toast{pointer-events:none;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--gold);color:#1d211d;padding:10px 16px;border-radius:4px;z-index:30;font-weight:700;box-shadow:0 8px 30px #0008}
 textarea.nameinput{font:calc(12px*var(--fs))/1.4 ui-monospace,Menlo,monospace;resize:vertical}
 .legend details summary{cursor:pointer;color:var(--gold);line-height:2}
 .slot button{flex:none}
@@ -82,9 +82,9 @@ select.nameinput{width:100%}
 .coach b{color:var(--gold)}
 .coachhead{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:calc(11px*var(--fs));color:var(--dim)}
 .coachhead button{padding:3px 8px;font-size:calc(11px*var(--fs))}
-.tut-hl{outline:3px solid var(--gold)!important;outline-offset:3px;box-shadow:0 0 0 6px #e1be7c33,0 0 24px #e1be7caa!important;animation:tutpulse 1.4s ease-in-out infinite;position:relative;z-index:5}
-@keyframes tutpulse{50%{outline-color:#fff3d0}}
-@media (prefers-reduced-motion:reduce){.tut-hl{animation:none}}
+.tutorial-highlight{position:fixed;z-index:39;pointer-events:none;border-radius:6px;outline:1px solid #d9b675;outline-offset:4px;box-shadow:0 0 0 9999px rgb(0 0 0 / 65%),0 0 24px rgb(217 182 117 / 20%);animation:gold-pulse 2.5s ease-in-out infinite}
+@keyframes gold-pulse{0%,100%{outline-color:#a88851}50%{outline-color:#ffe1a3}}
+@media (prefers-reduced-motion:reduce){.tutorial-highlight{animation:none}}
 .coach.left{right:auto;left:16px}
 
 /* 演出・効果音・BGM */
@@ -223,10 +223,11 @@ html[data-font-size=large] .board .card{--cw:102px}
 /* デッキ一覧（最初の画面） */
 .pane.decks{height:calc(100dvh - 72px);overflow-y:auto;border:0;padding:20px max(24px,calc((100% - 1360px)/2)) 32px}
 .decks section{margin-bottom:26px}.decks h2{font-size:22px;margin:0 0 10px}.decks h2 small{font:400 calc(13px*var(--fs)) sans-serif;letter-spacing:0;color:var(--dim);margin-left:10px}
-.deckgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:14px}
+.deckgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(360px*var(--fs))),1fr));gap:14px}
 .deckcard{display:flex;gap:14px;padding:14px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
-.deckcard .card{flex:none;max-height:none;width:calc(112px*var(--fs));min-height:calc(168px*var(--fs));height:auto;align-self:flex-start}
-.deckcard .card .effects{flex:none} /* 効果文が長いときは、切らずにカードを伸ばす */
+.deckcard .card{flex:none;max-height:none;width:calc(128px*var(--fs));min-height:calc(192px*var(--fs));height:auto;align-self:flex-start}
+.deckinfo .subtitle,.pane[data-p=edit] .subtitle{font-size:calc(11.7px*var(--fs))} /* 標準で約13px。下の効果文も同じ */
+.deckcard .card .effects{flex:none;font-size:calc(11.7px*var(--fs))} /* 効果文が長いときは、切らずにカードを伸ばす */
 .deckcard .card.noface{border-style:dashed;background:none;box-shadow:none}
 .deckinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.deckinfo h3{margin:0;font:700 calc(17px*var(--fs))/1.35 var(--serif);overflow-wrap:anywhere}
 .deckcolors{display:flex;gap:12px;font-size:calc(12px*var(--fs));color:var(--dim)}.deckinfo p{margin:0;line-height:1.6}.deckinfo .short{color:var(--red)}

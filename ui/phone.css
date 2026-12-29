@@ -55,7 +55,7 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .side .card .tag{margin:auto 5px 4px;font-size:calc(9px*var(--fs));padding:1px 3px}
 .card.playable,.card.playable:hover{transform:none;outline:0}
 .side .card.playable{border:2px solid #fff1b6;box-shadow:0 0 11px #ffbf54,inset 0 0 0 2px #c68e41}
-.fan:has(.tut-hl){position:relative;z-index:2} /* 案内中のカードは、隣に隠れないよう手前に出す */
+.fan:has(.tut-hl){position:relative;z-index:2;rotate:none!important} /* 案内中のカードは、隣に隠れないよう手前に出し、枠と合うよう傾けない */
 .side .fan .card.unpay{opacity:1;filter:brightness(.55) saturate(.6)} /* 重なるので、半透明にすると下の文字が透ける */
 /* カードが低いときは、コストと名前を詰めて、名前が途中で切れないようにする */
 .side .card{container-type:size}
