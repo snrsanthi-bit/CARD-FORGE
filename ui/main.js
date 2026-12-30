@@ -5,7 +5,7 @@ import { hooks, createGame, me, opp, avail, ok, nowCost, canPay, endTurn, tryPla
 import { botStep } from '../bot/bot.js';
 import { smartStep, LEVELS } from '../bot/smart.js';
 import { simulate } from '../sim/simulate.js';
-import { encodeDeck, decodeDeck, keyIndex, cleanLine, LINE_MAX } from '../engine/deckcode.js';
+import { encodeDeck, decodeDeck, keyIndex, cleanLine, cleanAv, LINE_MAX } from '../engine/deckcode.js';
 import { STEPS, PART_NAMES, TUT_P1, TUT_P2, TUT_EXTRA, tutorialBot } from './tutorial.js';
 import { controls, paint } from './effects.js';
 import { okAct } from '../engine/match.js';
@@ -22,8 +22,8 @@ const uid = () => 'u' + Date.now().toString(36) + (uc++);
 // ---- 状態 ----
 let G = null, hist = [], botTimer = null;
 let lib = { mine: [
-  { id: 'm-1', name: 'マイデッキ1', cards: withKey(TEMPLATES[0]), line: TEMPLATES[0].line },
-  { id: 'm-2', name: 'マイデッキ2', cards: withKey(TEMPLATES[1]), line: TEMPLATES[1].line },
+  { id: 'm-1', name: 'マイデッキ1', cards: withKey(TEMPLATES[0]), line: TEMPLATES[0].line, av: TEMPLATES[0].av },
+  { id: 'm-2', name: 'マイデッキ2', cards: withKey(TEMPLATES[1]), line: TEMPLATES[1].line, av: TEMPLATES[1].av },
 ] };
 let setup = { p: [{ deck: 'm-1', ctl: 'human', lvl: 'hard' }, { deck: 't-control', ctl: 'bot', lvl: 'hard' }], speed: 700, first: null };
 const BOT_LVLS = ['normal', 'hard', 'max'];
@@ -70,6 +70,12 @@ const sameCards = (a, b) => JSON.stringify(a.map(c => [cardColors(c), c.fx, c.re
 const tplSame = dk => TEMPLATES.find(t => sameCards(t.cards, dk.cards));
 // デッキの一文。まだ書いていなくても、中身がテンプレートのままならその一文を使う
 const lineOf = dk => dk.line ?? tplSame(dk)?.line ?? '';
+// デッキのアイコン（ui/avatars/ の画像）。選んでいないデッキは、中身がテンプレートのままならその絵、違えば中折れ帽
+const AVATARS = { fedora: '中折れ帽', cat: '猫', chihuahua: 'チワワ', wolf: '狼', owl: 'フクロウ', raven: 'カラス', cobra: 'コブラ', knight: 'ナイト', crown: '王冠', jester: '道化師', rose: 'バラ', skull: 'ドクロ' };
+const okAv = v => Object.hasOwn(AVATARS, v || '') ? v : 'fedora';
+const avOf = dk => okAv(dk.av || tplSame(dk)?.av);
+const avImg = v => `<img src="./ui/avatars/${okAv(v)}.png" alt="" width="164" height="164">`;
+const avBtn = dk => `<button type="button" class="avatar" data-a="avEdit" data-id="${dk.id}" aria-label="アイコンを変える（今は${AVATARS[avOf(dk)]}）" title="アイコンを変える">${avImg(avOf(dk))}</button>`;
 // 編集できないデッキ：テンプレート（t-）と、受け取ったデッキ（s-）
 const isTpl = id => id.startsWith('t-') || id.startsWith('s-');
 const isShared = id => id.startsWith('s-');
@@ -83,7 +89,7 @@ function addShared(d) {
   const code = encodeDeck(d), hit = shared().find(m => m.code === code);
   if (hit) return hit.id;
   const id = 's-' + uid();
-  shared().unshift({ id, name: d.name, code, cards: d.cards, line: d.line, face: d.face });
+  shared().unshift({ id, name: d.name, code, cards: d.cards, line: d.line, face: d.face, av: d.av });
   lib.shared = shared().slice(0, 10);
   persist();
   return id;
@@ -111,7 +117,7 @@ function setupProblem() {
 function newGame() {
   if (botTimer) { clearTimeout(botTimer); botTimer = null; }
   if (setupProblem()) { G = null; hist = []; return false; }
-  G = createGame(setup.p.map(st => { const dk = deckById(st.deck); return { deckName: dk.name, cards: dk.cards, ctl: st.ctl }; }), { first: setup.first === 0 || setup.first === 1 ? setup.first : null }); // null はコイントス
+  G = createGame(setup.p.map(st => { const dk = deckById(st.deck); return { deckName: dk.name, cards: dk.cards, ctl: st.ctl, av: avOf(dk) }; }), { first: setup.first === 0 || setup.first === 1 ? setup.first : null }); // null はコイントス
   G.ps.forEach((p, i) => { p.lvl = lvlOf(setup.p[i]); }); // BOTの強さ
   hist = [];
   return true;
@@ -293,7 +299,7 @@ function sideH(i){
  const okc=(x,z)=>!S.tut||!G.tutorial||tutCardOk(x,z);
  // スマホでは、使えるカードもそうでないカードも、まず拡大する
  const sc=(x,z,ok)=>small()?{a:'zoom',data:`data-z="${z}" data-u="${x.uid}" data-i="${i}"`}:{a:ok?'play':'',data:`data-z="${z}" data-u="${x.uid}"`};
- const stats=`<div class="stats"><div class="identity"><span class="avatar" aria-hidden="true">P${i+1}</span><div><b>${G.net?(i?'':'あなた'):small()?(P.ctl==='bot'?'':'P'+(i+1)):`PLAYER ${i+1}`}${G.net?(i?'<span class="botbadge">フレンド</span>':''):P.ctl==='bot'?` <span class="botbadge">BOT・${LEVELS[P.lvl||'normal'].name}</span>`:''}</b><div class="subtitle">${act?(P.ctl==='bot'?(G.net?'◆ 考え中…':'◆ 思考中…'):'◆ 行動中'):G.winner===i?'◆ 勝利':'待機中'}</div><div class="subtitle deckname" title="${esc(P.deckName)}">${esc(P.deckName)}</div></div></div>
+ const stats=`<div class="stats"><div class="identity"><span class="avatar" aria-hidden="true">${avImg(P.av)}</span><div><b>${G.net?(i?'':'あなた'):small()?(P.ctl==='bot'?'':'P'+(i+1)):`PLAYER ${i+1}`}${G.net?(i?'<span class="botbadge">フレンド</span>':''):P.ctl==='bot'?` <span class="botbadge">BOT・${LEVELS[P.lvl||'normal'].name}</span>`:''}</b><div class="subtitle">${act?(P.ctl==='bot'?(G.net?'◆ 考え中…':'◆ 思考中…'):'◆ 行動中'):G.winner===i?'◆ 勝利':'待機中'}</div><div class="subtitle deckname" title="${esc(P.deckName)}">${esc(P.deckName)}</div></div></div>
  <div class="life"><div class="deckglyph" aria-hidden="true">♠</div><div><div class="subtitle">山札 / LIFE</div><strong>${P.deck.length}</strong></div></div>
  ${small()?`<div class="handcount">手札<b>${P.hand.length}</b></div>`:''}<div class="subtitle collabel">使用可能な色</div><div class="resources">${COLORS.filter(k=>k<4||c[4]).map(k=>`<span class="resource" title="${COL[k]}">${orbs([k])}<b>${c[k]}</b></span>`).join('')}${r?`<span class="resource" title="万色">${orbs(['R'])}<b>${r}</b></span>`:''}</div></div>`;
  const field=P.field.map(f=>cardH(f.card,{...(small()?sc(f.card,'field'):{}),cls:f.lock?'locked':'',tag:f.lock?`<span class="tag">停止・${f.lock.exp>G.turn?'次ターンまで':'今ターン'}</span>`:''}));
@@ -400,7 +406,7 @@ function commonModalH(){
    `${(()=>{const pr=deckProblem(dk.cards)?`届いたデッキは${deckProblem(dk.cards)}`:deckProblem(deckById(S.inMy||mine).cards)?`あなたのデッキは${deckProblem(deckById(S.inMy||mine).cards)}`:'';return (pr?`<span style="color:var(--red);font-size:calc(12px*var(--fs))">${esc(pr)}</span>`:'')+`<button type="button" data-a="copyShared">コピーしてマイデッキにする</button><button type="button" class="primary" data-a="fightShared"${pr?' disabled':''}>このデッキ（BOT）に挑む</button>`})()}`,'closeM');
  }
  if(S.modal==='share'){
-  const dk=edDeck(),full={...dk,line:lineOf(dk)},code=encodeDeck(full),url=deckUrl(full);
+  const dk=edDeck(),full={...dk,line:lineOf(dk),av:avOf(dk)},code=encodeDeck(full),url=deckUrl(full);
   return modalH(`デッキコード：「${dk.name}」`,`<p class="subtitle">このURLを開いた人は、あなたのデッキ（BOT）と対戦できます。</p>
    <p>共有URL <button type="button" data-a="copyText" data-v="share-url" style="padding:3px 10px">コピー</button></p><textarea id="share-url" class="nameinput" readonly rows="3" aria-label="共有URL">${esc(url)}</textarea>
    <p>デッキコード <button type="button" data-a="copyText" data-v="share-code" style="padding:3px 10px">コピー</button></p><textarea id="share-code" class="nameinput" readonly rows="3" aria-label="デッキコード">${esc(code)}</textarea>`,
@@ -437,7 +443,7 @@ function editH(){
  if(small()&&!two()&&S.move!=null)return touchbarH(dk,c)+`<div class="builder"><section class="pane" data-p="list"><div class="slots">${slots}</div></section></div>`;
  const track=`<section class="pane" data-p="list"><h2>デッキトラック</h2>${S.tut?'':'<button type="button" class="todecks" data-a="tab" data-v="decks">← デッキ一覧</button>'}
  <label class="subtitle" for="ed-deck">編集するデッキ</label><select id="ed-deck" data-f="editDeck" class="nameinput">${deckOpts(dk.id)}</select>
- ${ro?`<p class="subtitle">${isShared(dk.id)?'受け取ったデッキ':'テンプレート'}。このデッキは編集できません。</p><button type="button" class="primary" data-a="copyDeck">コピーしてマイデッキにする</button>`:`<div class="flex" style="margin-top:8px;flex-wrap:nowrap"><input id="ed-name" class="nameinput" data-f="deckName" maxlength="24" value="${esc(dk.name)}" aria-label="デッキ名"></div>
+ ${ro?`<p class="subtitle">${isShared(dk.id)?'受け取ったデッキ':'テンプレート'}。このデッキは編集できません。</p><button type="button" class="primary" data-a="copyDeck">コピーしてマイデッキにする</button>`:`<div class="flex" style="margin-top:8px;flex-wrap:nowrap">${S.tut?'':avBtn(dk)}<input id="ed-name" class="nameinput" data-f="deckName" maxlength="24" value="${esc(dk.name)}" aria-label="デッキ名"></div>
  <div class="flex" style="margin-top:8px"><button type="button" data-a="newDeck">新規</button><button type="button" data-a="copyDeck">複製</button><button type="button" data-a="delDeck"${lib.mine.length>1?'':' disabled'}>削除</button></div>`}
  <p class="subtitle"><b${D.length!==DECK_SIZE?' style="color:var(--red)"':''}>${D.length} / ${DECK_SIZE}枚</b>${D.length!==DECK_SIZE?`<span style="color:var(--red)">（${DECK_SIZE}枚ちょうどでないと対戦できません）</span>`:''}　場 ${nF}枚　攻撃 ${D.length-nF}枚${ro?'':small()?'':'　・ドラッグで並べ替え'}</p><div class="slots">${slots}</div>${!ro&&D.length>=20?`<div class="flex" style="margin-top:10px"><button type="button" data-a="addF">＋ 場のカード</button><button type="button" data-a="addA">＋ 攻撃カード</button></div>`:''}</section>`;
  let edit='<section class="pane" data-p="edit"><h2>カード編集</h2><p class="subtitle">左のデッキトラックからカードを選んでください。</p></section>',prev='<section class="pane preview" data-p="preview"><h2>プレビュー</h2>';
@@ -468,7 +474,7 @@ const lineH=dk=>lineOf(dk)?`<p class="deckline">${esc(lineOf(dk))}</p>`:'';
 const faceOf=dk=>dk.cards[keyIndex(dk)]||dk.cards.filter(c=>c.type==='atk').sort((a,b)=>cCost(b)-cCost(a))[0]||dk.cards[0];
 function deckCardH(dk){
  const f=faceOf(dk),line=lineOf(dk),mine=!isTpl(dk.id),pr=deckProblem(dk.cards),ks=COLORS.filter(k=>dk.cards.some(c=>cardColors(c).includes(k)));
- return`<article class="deckcard">${f?cardH(f):'<div class="card noface" aria-hidden="true"></div>'}<div class="deckinfo"><h3>${esc(dk.name)}</h3><div class="deckcolors">${ks.map(k=>`<span>${orbs([k])}${CJ[k]}</span>`).join('')}</div>
+ return`<article class="deckcard">${f?cardH(f):'<div class="card noface" aria-hidden="true"></div>'}<div class="deckinfo"><div class="deckhead">${mine?avBtn(dk):`<span class="avatar" aria-hidden="true">${avImg(avOf(dk))}</span>`}<h3>${esc(dk.name)}</h3></div><div class="deckcolors">${ks.map(k=>`<span>${orbs([k])}${CJ[k]}</span>`).join('')}</div>
  ${line?`<p>${esc(line)}${mine?` <button type="button" class="link" data-a="lineEdit" data-id="${dk.id}">書き直す</button>`:''}</p>`:mine?`<p class="subtitle">このデッキは、何をして勝つ？<br><button type="button" class="link" data-a="lineEdit" data-id="${dk.id}">一文を書く</button></p>`:''}
  ${pr?`<p class="short">${esc(pr)}</p>`:''}<div class="flex"><button type="button" class="primary" data-a="deckPlay" data-id="${dk.id}"${pr?' disabled':''}>対戦する</button><button type="button" data-a="deckEdit" data-id="${dk.id}">${mine?'編集':'中を見る'}</button></div></div></article>`;
 }
@@ -481,6 +487,7 @@ function decksH(){
  return`<div class="pane decks" data-p="decks">${lib.mine.some(m=>!tplSame(m))?mine+first:first+mine}${rest}</div>`;
 }
 function editModalH(){
+ if(S.modal==='avatar'){const dk=deckById(S.avFor);return modalH(`「${dk.name}」のアイコン`,`<div class="avlist">${Object.entries(AVATARS).map(([v,l])=>`<button type="button" class="avatar" data-a="avOk" data-v="${v}" aria-pressed="${avOf(dk)===v}" aria-label="${l}" title="${l}">${avImg(v)}</button>`).join('')}</div><p class="subtitle">対戦中に、このデッキを使う人の絵になります。フレンド戦や共有リンクでは、相手にも見えます。</p>`,'','closeM')}
  if(S.modal==='line'){const dk=deckById(S.lineFor);return modalH(`「${dk.name}」は、何をして勝つ？`,`<textarea id="deck-line" class="nameinput" rows="3" maxlength="${LINE_MAX}" placeholder="例：赤の場を早く並べて、一気に削る" aria-label="デッキの一文">${esc(lineOf(dk))}</textarea><p class="subtitle">${LINE_MAX}字まで。空のままでも遊べます。デッキを共有すると、この一文も相手に見えます。</p>`,'<button type="button" class="primary" data-a="lineOk">決定</button>','closeM')}
  if(S.modal==='delDeck')return modalH(`「${edDeck().name}」を削除しますか？`,'<p>このデッキは元に戻せません。</p>','<button type="button" class="primary" data-a="delDeckOk">削除する</button>','closeM');
  if(S.modal==='json')return modalH('JSON 入出力',`<p>マイデッキの書き出し <button type="button" data-a="copy" style="padding:3px 10px">コピー</button></p><textarea id="exp" class="nameinput" readonly rows="4" aria-label="書き出し">${esc(JSON.stringify(lib.mine))}</textarea><p>読み込み（JSON、またはデッキコード・共有URLを貼り付け）。読み込んだデッキはマイデッキに追加されます。</p><textarea id="imp" class="nameinput" rows="4" aria-label="読み込み"></textarea>`,'<button type="button" class="primary" data-a="import">読み込む</button>','closeM');
@@ -527,7 +534,7 @@ function act(a,d){
  // フレンド戦の途中は、ほかの対戦で盤面を上書きしない
  if(friend.live()&&['new','fightShared','tutStart','frOpen'].includes(a)){flash('フレンド戦の途中です。先に決着をつけるか、降参してください');return}
  if(a==='frOpen'){friend.createRoom(setup.p[0].deck);S.modal='room';return render()}
- if(a==='frReady'){friend.setReady(d.v?(dk=>encodeDeck({...dk,line:lineOf(dk)}))(deckById(friend.room().deck)):null);return render()}
+ if(a==='frReady'){friend.setReady(d.v?(dk=>encodeDeck({...dk,line:lineOf(dk),av:avOf(dk)}))(deckById(friend.room().deck)):null);return render()}
  if(a==='frShare'){navigator.share({title:'Card Forge',text:'Card Forgeで対戦しよう',url:friend.roomUrl()}).catch(()=>{});return}
  if(a==='frGG'){S.modal=null;friend.giveUp();return render()}
  if(a==='frLeave'){friend.leave();S.modal=null;if(G&&G.net)newGame();return render()}
@@ -556,6 +563,8 @@ function act(a,d){
  case'deckEdit':S.edit=d.id;S.sel=0;S.page='list';S.move=null;S.view='edit';break;
  case'deckPlay':S.edit=d.id;S.sel=0;if(setup.p[1].deck===d.id&&!friend.room())setup.p[1].deck=TEMPLATES.find(t=>t.first&&t.id!==d.id).id; // 相手まで同じデッキにしない
   return act('useDeck',{});
+ case'avEdit':S.avFor=d.id;S.modal='avatar';break;
+ case'avOk':{const m=lib.mine.find(m=>m.id===S.avFor);if(m&&Object.hasOwn(AVATARS,d.v))m.av=d.v;S.modal=null;break}
  case'lineEdit':S.lineFor=d.id;S.modal='line';render();document.getElementById('deck-line')?.focus();return;
  case'lineOk':{const m=lib.mine.find(m=>m.id===S.lineFor);if(m)m.line=cleanLine(document.getElementById('deck-line').value);S.modal=null;break}
  case'sel':
@@ -580,12 +589,12 @@ function act(a,d){
  case'delT':edc().texts.splice(+d.j,1);sync(edc());break;
  case'autoName':edc().auto=true;sync(edc());break;
  case'newDeck':{const id='m-'+uid();lib.mine.push({id,name:'新しいデッキ',cards:[]});S.edit=id;S.sel=0;S.page='list';S.view='edit';break}
- case'copyDeck':{const id='m-'+uid();lib.mine.push({id,name:dk.name.replace(/（コピー）$/,'')+'（コピー）',line:lineOf(dk),cards:withKey(dk).map(c=>{delete c.uid;return c})});S.edit=id;S.sel=0;S.page='list';flash('マイデッキにコピーしました');return persist()}
+ case'copyDeck':{const id='m-'+uid();lib.mine.push({id,name:dk.name.replace(/（コピー）$/,'')+'（コピー）',line:lineOf(dk),av:avOf(dk),cards:withKey(dk).map(c=>{delete c.uid;return c})});S.edit=id;S.sel=0;S.page='list';flash('マイデッキにコピーしました');return persist()}
  case'delDeck':S.modal='delDeck';break;
  case'delDeckOk':{lib.mine=lib.mine.filter(m=>m.id!==dk.id);setup.p.forEach(p=>{if(p.deck===dk.id)p.deck=lib.mine[0].id});S.edit=lib.mine[0].id;S.sel=0;S.modal=null;S.view='decks';break}
  case'copyText':{const el=document.getElementById(d.v);try{navigator.clipboard.writeText(el.value).then(()=>flash('コピーしました'),()=>{el.select();flash('選択しました。手動でコピーしてください')})}catch(e){el.select();flash('選択しました。手動でコピーしてください')}return}
  case'fightShared':{setup.p[0]={deck:S.inMy||(setup.p[0].deck&&!isShared(setup.p[0].deck)?setup.p[0].deck:lib.mine[0].id),ctl:'human'};setup.p[1]={deck:S.incoming,ctl:'bot',lvl:lvlOf(setup.p[1])};S.modal=null;if(!newGame()){S.modal='setup';flash(setupProblem())}S.view='play';break}
- case'copyShared':{const sd=deckById(S.incoming),id='m-'+uid();lib.mine.push({id,name:sd.name,line:lineOf(sd),cards:clone(sd.cards)});S.edit=id;S.sel=0;S.page='list';S.modal=null;S.view='edit';flash('マイデッキにコピーしました');break}
+ case'copyShared':{const sd=deckById(S.incoming),id='m-'+uid();lib.mine.push({id,name:sd.name,line:lineOf(sd),av:avOf(sd),cards:clone(sd.cards)});S.edit=id;S.sel=0;S.page='list';S.modal=null;S.view='edit';flash('マイデッキにコピーしました');break}
  case'useDeck':if(friend.live()){flash('今の対戦が終わってから選べます');return}if(friend.room()){if(!friend.room().ready)friend.room().deck=dk.id;S.modal='room';break}setup.p[0].deck=dk.id;S.modal='setup';break;
  case'suCtl':setup.p[i].ctl=d.v;break;
  case'suLvl':setup.p[i].lvl=d.v;break;
@@ -598,11 +607,11 @@ function act(a,d){
  case'copy':try{navigator.clipboard.writeText(JSON.stringify(lib.mine)).then(()=>flash('コピーしました'),()=>flash('コピーできませんでした。欄から手動でコピーしてください'))}catch(e){flash('コピーできませんでした')}return;
  case'import':try{
    const raw=document.getElementById('imp').value.trim();
-   if(raw&&!/^[\[{]/.test(raw)){const d=decodeDeck(raw);const id='m-'+uid();lib.mine.push({id,name:d.name,cards:withKey(d),line:d.line});S.edit=id;S.sel=0;S.modal=null;persist();flash(`「${d.name}」を読み込みました`);return}
+   if(raw&&!/^[\[{]/.test(raw)){const d=decodeDeck(raw);const id='m-'+uid();lib.mine.push({id,name:d.name,cards:withKey(d),line:d.line,av:d.av});S.edit=id;S.sel=0;S.modal=null;persist();flash(`「${d.name}」を読み込みました`);return}
    let v=JSON.parse(raw);
    if(v&&Array.isArray(v.p1)&&Array.isArray(v.p2))v=[{name:'読み込み1',cards:v.p1},{name:'読み込み2',cards:v.p2}];
    if(!Array.isArray(v)||!v.length)throw 0;
-   const add=v.map((m,k)=>{if(!m||!Array.isArray(m.cards))throw 0;return{id:'m-'+uid(),name:String(m.name||'読み込み'+(k+1)).slice(0,24),cards:m.cards.map(normalizeCard),...(typeof m.line==='string'?{line:cleanLine(m.line)}:{})}});
+   const add=v.map((m,k)=>{if(!m||!Array.isArray(m.cards))throw 0;return{id:'m-'+uid(),name:String(m.name||'読み込み'+(k+1)).slice(0,24),cards:m.cards.map(normalizeCard),...(typeof m.line==='string'?{line:cleanLine(m.line)}:{}),...(cleanAv(m.av)?{av:m.av}:{})}});
    lib.mine.push(...add);S.edit=add[0].id;S.sel=0;S.modal=null;persist();flash(`${add.length}個のデッキを読み込みました`);return
   }catch(e){flash('読み込めませんでした（形式を確認してください）');return}
  case'logT':S.log=!S.log;break;

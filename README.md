@@ -149,6 +149,7 @@ npm run sim -- --decks my.json    # JSON入出力で書き出したマイデッ�
 ## ファイル
 
 - `index.html` … 画面の入口（`ui/main.js` を読み込むだけ）。リンクを貼ったときの画像 `ui/og.jpg`（1200×630）の指定もここ。公開先のURLが変わったら、`og:image` も直す
+- `ui/avatars/` … デッキのアイコン（164×164のPNG、背景は透明）。足すときは画像を置き、`ui/main.js` の `AVATARS` に「ファイル名: 表示名」を足す（ファイル名は英小文字だけ、16字まで）。デッキの `av` に名前が入り、デッキコードでは `a`
 - `CHANGELOG.md` … リリースノート（公開からの歩み）
 - `docs/stitch-ui-brief.md` … Google Stitch にUIを作らせたときの仕様書
 

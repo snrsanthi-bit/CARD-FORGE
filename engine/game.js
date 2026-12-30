@@ -22,14 +22,14 @@ export function log(g, m) {
 
 /**
  * 対戦を始める。
- * seats: [{ deckName, cards, ctl: 'human' | 'bot' }, …] の2人分
+ * seats: [{ deckName, cards, ctl: 'human' | 'bot', av: アイコン（省略可） }, …] の2人分
  * 席に name を渡すとログの呼び名になり、id を渡すとカードの uid が「id＋並び順」に固定される（フレンド戦で、2台のカードを同じ名前で呼ぶため）
  * rng: 乱数（テストで固定するため差し替え可能）
  * first: 先攻の席（0か1）。省くとコイントスで決める　coin: ログに「コイントスで」と出すか（フレンド戦は、先に決めた結果を first で渡す）
  */
 export function createGame(seats, { rng = Math.random, first, coin = first == null } = {}) {
   const ps = seats.map((s, i) => ({
-    name: s.name || 'P' + (i + 1), deckName: s.deckName, ctl: s.ctl === 'bot' ? 'bot' : 'human',
+    name: s.name || 'P' + (i + 1), deckName: s.deckName, ...(s.av ? { av: s.av } : {}), ctl: s.ctl === 'bot' ? 'bot' : 'human',
     deck: clone(s.cards).map((c, k) => (c.uid = s.id ? s.id + k : uid(), c)), hand: [], grave: [], exile: [], field: [],
   }));
   ps.forEach(p => p.hand.push(...p.deck.splice(0, 2)));

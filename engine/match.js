@@ -25,7 +25,7 @@ export function codeProblem(code) {
 }
 /** role から見た対戦を作る。相手の席は、画面側で操作できない扱い（ctl: 'bot'、net: true）にする */
 export function createMatch(m, role) {
-  const seat = (r, name, ctl) => { const d = decodeDeck(m.codes[r]); return { name, id: r, ctl, deckName: d.name, cards: d.cards }; };
+  const seat = (r, name, ctl) => { const d = decodeDeck(m.codes[r]); return { name, id: r, ctl, deckName: d.name, cards: d.cards, av: d.av }; };
   const g = createGame([seat(role, 'あなた', 'human'), seat(other(role), '相手', 'bot')], { rng: seeded(m.seed), first: m.first === role ? 0 : 1, coin: true });
   g.net = true;
   return g;
