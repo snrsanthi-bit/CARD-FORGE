@@ -148,7 +148,7 @@ npm run sim -- --decks my.json    # JSON入出力で書き出したマイデッ�
 
 ## ファイル
 
-- `index.html` … 画面の入口（`ui/main.js` を読み込むだけ）
+- `index.html` … 画面の入口（`ui/main.js` を読み込むだけ）。リンクを貼ったときの画像 `ui/og.jpg`（1200×630）の指定もここ。公開先のURLが変わったら、`og:image` も直す
 - `CHANGELOG.md` … リリースノート（公開からの歩み）
 - `docs/stitch-ui-brief.md` … Google Stitch にUIを作らせたときの仕様書
 
