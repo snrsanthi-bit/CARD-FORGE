@@ -240,3 +240,6 @@ button.link{background:none;border:0;padding:2px 0;color:var(--gold);text-decora
 
 /* 並べ替え：つかんでいるカードはうすく、落とす場所に線を出す */
 .slot.dragging{opacity:.4}.slot.dropup{box-shadow:0 -4px 0 -1px #ffe1a3}.slot.dropdown{box-shadow:0 4px 0 -1px #ffe1a3}
+
+/* キーカード（デッキ一覧に出すカード） */
+.keymark{color:var(--gold);margin-right:4px}.keybtn{margin-left:auto}

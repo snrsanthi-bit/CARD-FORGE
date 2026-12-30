@@ -31,6 +31,8 @@ export const VERBS = {
   lock:   { name: '止める',         colors: [1, 3], period: 1, d: t => `相手の場の1枚を${t.period === 'long' ? '相手の次のターン終了まで' : 'このターンの間'}止める` },
   hdisc:  { name: '捨てさせる',     colors: [1, 2], count: 1, d: t => `相手の手札からランダムに${t.n}枚を墓地へ` },
   hexile: { name: '除外させる',     colors: [2, 3], count: 1, d: t => `相手が選んだ手札${t.n}枚を除外` },
+  // 拾う：コストは引くと同じだが、軽減は効かない（noDisc）。効かせると手札が増え、拾うカードどうしで拾い合って1ターンで勝ててしまう
+  back:   { name: '拾う',           colors: [3],    count: 1, noDisc: true, d: t => `自分の除外から最も新しい${t.n}枚を手札へ` },
   // 反射：自分の番には使えない。場に♦がいる。相手が攻撃カードを使ったとき、手札から使う（コストは reflPay）
   refl:   { name: '反射',           colors: [4],    hand: true, d: () => '相手の攻撃カードのテキスト1つを跳ね返す' },
 };
@@ -58,8 +60,8 @@ export const trigPayOf = t => (t.n || 1) >= cfg.trigBig ? cfg.trigPayBig : cfg.t
 // 反射のカードか。反射は単独のカードで、ほかのテキストやキーワードとは組み合わせられない
 // （付けるだけならタダなので、混ぜられると全部のカードに付けるのが得になってしまう）
 export const isRefl = c => !!c && c.type === 'atk' && (c.texts || []).some(t => t.v === 'refl');
-// 跳ね返せるテキストか。「引く」のような自分向けの効果は跳ね返せない。コストは誘発と同じ数え方
-export const canRefl = t => !['draw', 'refl'].includes(t.v);
+// 跳ね返せるテキストか。「引く」「拾う」のような自分向けの効果は跳ね返せない。コストは誘発と同じ数え方
+export const canRefl = t => !['draw', 'back', 'refl'].includes(t.v);
 export const reflPay = t => trigPayOf(t);
 export const canRet = t => !!VERBS[t.v].count;
 
@@ -69,7 +71,7 @@ export function tUp(t) {
   const v = VERBS[t.v];
   let s = 0;
   if (v.count) s += ((t.n || 1) - 1) * cfg.step;
-  if (t.v === 'draw') s += cfg.drawBase; // 引くは手札が増えるぶん重い（0だと墓地から回し続けて1ターンで勝ててしまう）
+  if (t.v === 'draw' || t.v === 'back') s += cfg.drawBase; // 引くは手札が増えるぶん重い（0だと墓地から回し続けて1ターンで勝ててしまう）
   if (v.sel && t.sel === 'any') s += cfg.anySel;
   if (v.period && t.period === 'long') s += cfg.lockLong;
   return s;
@@ -89,7 +91,7 @@ export const cCost = c => { const k = costOf(c, (c.texts || []).map((_, i) => i)
 // ---- 命名規則 ----
 // 攻撃カード：テキストごとに「枚数＋選び＋長＋動詞の名詞形」を「・」でつなぐ
 // 場のカード：「（軽減の／能力の）（堅牢な）赤／紫／青の場」。色を足したら「赤青の場」のように並べる
-export const NW = { mill: '削り', gexile: '墓掃き', bexile: '底抜き', draw: '補給', force: '押し付け', lock: '封じ', hdisc: '払い落とし', hexile: '剥ぎ取り', refl: '反射' };
+export const NW = { mill: '削り', gexile: '墓掃き', bexile: '底抜き', draw: '補給', force: '押し付け', lock: '封じ', hdisc: '払い落とし', hexile: '剥ぎ取り', refl: '反射', back: '拾い' };
 const NN = { 2: '二連', 3: '三連', 4: '四連' };
 export function autoName(c) {
   if (c.type === 'field') return (c.fx ? FIELD_FX[c.fx] + 'の' : '') + (c.resist ? '堅牢な' : '') + fieldColors(c).map(k => CJ[k]).join('') + 'の場';
@@ -130,6 +132,7 @@ export function normalizeCard(c) {
   c.resist = !!c.resist;
   if (c.type !== 'field' || !fxFor(c.color).includes(c.fx)) delete c.fx; // 効果のない場（以前のデッキも）はノーマル
   if (c.type === 'atk') c.trigger = c.texts.some(t => t.trig); else delete c.trigger;
+  if (c.key !== true) delete c.key; // キーカードの印（デッキ一覧に出す。ルールには関係しない）
   c.auto = !!c.auto;
   c.name = String(c.name || '').slice(0, 30);
   if (!c.name) c.auto = true;
