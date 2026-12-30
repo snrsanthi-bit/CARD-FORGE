@@ -22,6 +22,8 @@ function use(g, p, name, z = 'hand') {
   if (g.pending?.kind === 'cost') { g.pending.sel = p.hand.filter(c => c.uid !== uid).slice(-g.pending.need).map(c => c.uid); confirmPick(g); }
 }
 
+import { killTurn } from '../sim/search.js';
+
 test('テンプレートはすべて20枚', () => {
   for (const t of TEMPLATES) assert.equal(deckProblem(t.cards), null, t.name);
 });
@@ -656,7 +658,8 @@ test('拾う：除外から新しい順に手札へ。コストは引くと同�
   assert.equal(a.need, 2); // 青の軽減があっても2のまま
   assert.deepEqual(a.p.hand.slice(-2).map(c => c.name), ['中', '新']);
   assert.deepEqual(a.p.exile.map(c => c.name), ['古', '拾2']); // 使ったカード自身は、解決してから除外へ
-  assert.equal(run(A('引2', T('draw', 2)), []).need, 1);
+  const five = ['1', '2', '3', '4', '5'];
+  assert.equal(run(A('引2', T('draw', 2)), five).need, 1); assert.equal(run(A('拾2', T('back', 2)), five).need, 2);
   const r = run(A('拾戻', { ...T('back', 1), ret: true }), ['古', '新']); // 1枚拾い、残りから1枚回復
   assert.equal(r.up, 1); assert.equal(r.p.hand.at(-1).name, '新'); assert.equal(r.p.deck.at(-1).name, '古');
   assert.equal(run(A('拾2', T('back', 2)), []).p.exile.length, 1); // 除外が空なら何も起きない
@@ -669,4 +672,15 @@ test('拾う：反射できない。誘発でも使え、直前に使った反�
   use(g, me(g), '誘い'); assert.equal(g.pending.kind, 'trigger');
   useTrigger(g, true); assert.equal(g.pending.need, 1); payAll(g);
   assert.ok(p2.hand.some(c => c.uid === 'rx'));
+});
+
+test('青の軽減は、自分の除外が5枚以上のときだけ。5枚を切ると止まる', () => {
+  const p = k => ({ field: [{ card: F(3, { fx: 'disc' }), lock: null }], exile: Array(k).fill(F(1)) }), d = A('', T('draw', 2));
+  assert.equal(costP(p(4), d, [0]), 2); assert.equal(costP(p(5), d, [0]), 1);
+  assert.equal(costP({ field: [{ card: F(1, { fx: 'disc' }), lock: null }], exile: [] }, A('', T('mill', 3)), [0]), 1); // ほかの色は条件なし
+});
+
+test('「永久機関」：青の軽減1枚と、引く2・引かせる2［戻す］だけのデッキで、序盤に勝てない', () => {
+  const d = [F(3, { fx: 'disc' }), ...Array.from({ length: 19 }, (_, i) => i % 2 ? A('', { ...T('force', 2), ret: true }) : A('', T('draw', 2)))];
+  assert.ok(killTurn(d) >= 5, String(killTurn(d)));
 });

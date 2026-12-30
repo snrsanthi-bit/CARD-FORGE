@@ -10,7 +10,7 @@ export const COLORS = [1, 2, 3, 4];
 // 場の色の条件はない。中のテキストは場に色がある分だけ発動する。自分で使うときは、誘発を付けたテキスト1つにつきコスト+2
 
 // コストの数値。UIの「コストの数値」から書き換えられる（Object.assignで中身を更新する）
-export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 1, minAtk: 1, fieldFx: 1, fieldDisc: 1, decay: true, trigPay: 1, trigBig: 3, trigPayBig: 2 };
+export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 1, minAtk: 1, fieldFx: 1, fieldDisc: 1, blueDisc: 5, decay: true, trigPay: 1, trigBig: 3, trigPayBig: 2 };
 export const cfg = { ...DEF_CFG };
 export function setCfg(c) {
   const o = { ...DEF_CFG };
@@ -50,7 +50,7 @@ export const ABIL = {
 };
 // 盤面の小さいカードに書く短い文（詳しい文は fxText）
 export const ABIL_SHORT = { 1: '毎ターン山札を1枚削る', 2: '毎ターン墓地か山札の下を除外', 3: '毎ターン1枚多く引く' };
-export const fxText = c => c.fx === 'disc' ? `${CJ[c.color]}を使うカードが${cfg.fieldDisc}安い` : c.fx === 'abil' ? `自分のターン開始時、${ABIL[c.color]}` : '';
+export const fxText = c => c.fx === 'disc' ? `${CJ[c.color]}を使うカードが${cfg.fieldDisc}安い${c.color === 3 ? `（自分の除外が${cfg.blueDisc}枚以上のとき）` : ''}` : c.fx === 'abil' ? `自分のターン開始時、${ABIL[c.color]}` : '';
 
 // テキストに付けるキーワード。1つのテキストに付けられるのは「誘発」か「戻す」のどちらか片方だけ
 //   誘発（trig）：相手のターン中に相手の効果で山札から離れたとき、手札を払って使える（枚数が trigBig 未満なら trigPay 枚、以上なら trigPayBig 枚）。発動するのは誘発テキスト1つ
