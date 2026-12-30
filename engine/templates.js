@@ -13,13 +13,13 @@ const trigger = [A('', T('refl')), F(4), A('', T('refl')), A('', T('draw', 3)), 
 // 反射（青＋金）：「引く」で手札を溜めて構え、相手の攻撃を「反射」で跳ね返しながら、「引かせる」で削る
 const reflect = [A('', T('refl')), F(4), A('', T('refl')), A('', T('refl')), A('', R(T('force', 2))), A('', T('draw')), F(3), A('', T('refl')), A('', T('draw', 2)), A('', T('draw')), A('', T('back', 2)), A('', T('force', 2)), A('', T('force', 4)), A('', T('refl')), A('', T('force', 2)), F(3, { fx: 'abil' }), F(3), A('', R(T('force'))), F(4, { fx: 'disc' }), A('', T('refl'))];
 
-// line：何をして勝つデッキか（デッキ一覧に出す一文）　face：一覧に出す代表カードの位置　first：初めての人に勧める
+// line：何をして勝つデッキか（デッキ一覧に出す一文）　av：アイコン　face：一覧に出す代表カードの位置　first：初めての人に勧める
 export const TEMPLATES = [
-  { id: 't-rush', name: '速攻（赤＋青）', line: '毎ターン攻撃して相手の山札を削り、危ないときは相手の場を止めて逃げ切る', face: 3, first: true, cards: rush },
-  { id: 't-control', name: 'コントロール（紫＋青）', line: '相手にたくさん引かせて山札を減らし、増えた手札は除外させる', face: 12, first: true, cards: control },
-  { id: 't-attrition', name: '消耗戦（赤＋紫）', line: '山札を上と下の両方から減らし、相手の手札も奪って動けなくする', face: 14, cards: attrition },
-  { id: 't-mono', name: '単色削り（赤）', line: '赤だけを使い、迷わず毎ターン山札を削る', face: 5, cards: mono },
-  { id: 't-trigger', name: 'カウンター（青＋金）', line: '手札をためて構え、相手の番に「誘発」と「反射」で撃ち返す', face: 2, first: true, cards: trigger },
-  { id: 't-refl', name: '反射（青＋金）', line: '手札をためて構え、相手の攻撃を跳ね返しながら山札を引かせる', face: 2, cards: reflect },
+  { id: 't-rush', name: '速攻（赤＋青）', line: '毎ターン攻撃して相手の山札を削り、危ないときは相手の場を止めて逃げ切る', av: 'wolf', face: 3, first: true, cards: rush },
+  { id: 't-control', name: 'コントロール（紫＋青）', line: '相手にたくさん引かせて山札を減らし、増えた手札は除外させる', av: 'fedora', face: 12, first: true, cards: control },
+  { id: 't-attrition', name: '消耗戦（赤＋紫）', line: '山札を上と下の両方から減らし、相手の手札も奪って動けなくする', av: 'skull', face: 14, cards: attrition },
+  { id: 't-mono', name: '単色削り（赤）', line: '赤だけを使い、迷わず毎ターン山札を削る', av: 'rose', face: 5, cards: mono },
+  { id: 't-trigger', name: 'カウンター（青＋金）', line: '手札をためて構え、相手の番に「誘発」と「反射」で撃ち返す', av: 'cobra', face: 2, first: true, cards: trigger },
+  { id: 't-refl', name: '反射（青＋金）', line: '手札をためて構え、相手の攻撃を跳ね返しながら山札を引かせる', av: 'knight', face: 2, cards: reflect },
 ];
 export const templateById = id => TEMPLATES.find(t => t.id === id);

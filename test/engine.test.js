@@ -1,3 +1,4 @@
+import { encodeDeck, decodeDeck } from '../engine/deckcode.js';
 // engine のテスト： node --test test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -677,4 +678,13 @@ test('青の場に軽減は付けられない：以前の「軽減の青の場�
   assert.equal(normalizeCard(F(3, { adds: [1], fx: 'disc' })).fx, undefined); // 青が基本の多色も同じ
   assert.equal(normalizeCard(F(1, { adds: [3], fx: 'disc' })).fx, 'disc'); // 赤が基本なら、安くなるのは赤だけ
   assert.equal(costP(PF(F(1, { adds: [3], fx: 'disc' })), A('', T('draw', 3)), [0]), 3);
+});
+
+test('デッキのアイコン：コードで渡せて、おかしな値は捨てる。対戦の席にも付く', () => {
+  const d = { name: 'x', cards: [F(1), A('', T('mill'))], av: 'cobra' };
+  assert.equal(decodeDeck(encodeDeck(d)).av, 'cobra');
+  assert.equal('av' in decodeDeck(encodeDeck({ ...d, av: '../x"' })), false);
+  assert.equal('av' in decodeDeck(encodeDeck({ ...d, av: undefined })), false);
+  const g = createGame([{ ...d, deckName: 'a', ctl: 'human' }, { cards: d.cards, deckName: 'b', ctl: 'bot' }], { first: 0 });
+  assert.equal(g.ps[0].av, 'cobra'); assert.equal('av' in g.ps[1], false);
 });
