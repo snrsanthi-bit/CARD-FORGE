@@ -22,8 +22,6 @@ function use(g, p, name, z = 'hand') {
   if (g.pending?.kind === 'cost') { g.pending.sel = p.hand.filter(c => c.uid !== uid).slice(-g.pending.need).map(c => c.uid); confirmPick(g); }
 }
 
-import { killTurn } from '../sim/search.js';
-
 test('テンプレートはすべて20枚', () => {
   for (const t of TEMPLATES) assert.equal(deckProblem(t.cards), null, t.name);
 });
@@ -370,7 +368,7 @@ test('軽減の場があれば、その色を使うカードのコスト-1（色
   assert.equal(costP(PF(F(1), F(1)), c, [0]), 2); // ノーマルは何枚あっても軽減なし
   assert.equal(costP(PF(D(1)), c, [0]), 1);
   assert.equal(costP(PF(D(1), D(1)), A('', T('mill', 4)), [0]), 2); // 2枚あっても-1（3→2）
-  assert.equal(costP(PF(F(1), D(3, { adds: [1] })), c, [0]), 2); // 軽減は基本の色（青）だけ
+  assert.equal(costP(PF(F(1), D(2, { adds: [1] })), c, [0]), 2); // 軽減は基本の色（紫）だけ
   assert.equal(costP(PF(D(1), D(2)), two, [0, 1]), 1); // 赤と紫で-2（3→1）
   const locked = PF(D(1)); locked.field[0].lock = { exp: 99 };
   assert.equal(costP(locked, c, [0]), 2); // 止められた場は働かない
@@ -643,11 +641,11 @@ test('金（♦）の場：反射には♦の場がいる。軽減で1安くな�
   assert.equal(l.g.pending, null);
 });
 
-test('拾う：除外から新しい順に手札へ。コストは引くと同じで、軽減は効かない', () => {
+test('拾う：除外から新しい順に手札へ。コストは引くと同じ', () => {
   assert.deepEqual([1, 2, 3, 4].map(n => cCost(A('', T('back', n)))), [1, 2, 3, 4].map(n => cCost(A('', T('draw', n)))));
   const run = (card, ex) => {
     const g = game([F(1)], [F(1)]), p = me(g);
-    p.field = [{ card: { ...F(3, { fx: 'disc' }), uid: 'f' }, lock: null }];
+    p.field = [{ card: { ...F(3), uid: 'f' }, lock: null }];
     p.hand = [{ ...card, uid: 'k' }, ...[...Array(5)].map((_, i) => ({ ...F(2), uid: 'c' + i }))];
     p.exile = ex.map(n => ({ ...A(n, T('mill')), uid: n }));
     const deck = p.deck.length; tryPlay(g, 'hand', 'k'); const need = g.pending.need;
@@ -655,11 +653,9 @@ test('拾う：除外から新しい順に手札へ。コストは引くと同�
     return { g, p, need, up: p.deck.length - deck };
   };
   const a = run(A('拾2', T('back', 2)), ['古', '中', '新']);
-  assert.equal(a.need, 2); // 青の軽減があっても2のまま
+  assert.equal(a.need, 2);
   assert.deepEqual(a.p.hand.slice(-2).map(c => c.name), ['中', '新']);
   assert.deepEqual(a.p.exile.map(c => c.name), ['古', '拾2']); // 使ったカード自身は、解決してから除外へ
-  const five = ['1', '2', '3', '4', '5'];
-  assert.equal(run(A('引2', T('draw', 2)), five).need, 1); assert.equal(run(A('拾2', T('back', 2)), five).need, 2);
   const r = run(A('拾戻', { ...T('back', 1), ret: true }), ['古', '新']); // 1枚拾い、残りから1枚回復
   assert.equal(r.up, 1); assert.equal(r.p.hand.at(-1).name, '新'); assert.equal(r.p.deck.at(-1).name, '古');
   assert.equal(run(A('拾2', T('back', 2)), []).p.exile.length, 1); // 除外が空なら何も起きない
@@ -674,13 +670,11 @@ test('拾う：反射できない。誘発でも使え、直前に使った反�
   assert.ok(p2.hand.some(c => c.uid === 'rx'));
 });
 
-test('青の軽減は、自分の除外が5枚以上のときだけ。5枚を切ると止まる', () => {
-  const p = k => ({ field: [{ card: F(3, { fx: 'disc' }), lock: null }], exile: Array(k).fill(F(1)) }), d = A('', T('draw', 2));
-  assert.equal(costP(p(4), d, [0]), 2); assert.equal(costP(p(5), d, [0]), 1);
-  assert.equal(costP({ field: [{ card: F(1, { fx: 'disc' }), lock: null }], exile: [] }, A('', T('mill', 3)), [0]), 1); // ほかの色は条件なし
-});
-
-test('「永久機関」：青の軽減1枚と、引く2・引かせる2［戻す］だけのデッキで、序盤に勝てない', () => {
-  const d = [F(3, { fx: 'disc' }), ...Array.from({ length: 19 }, (_, i) => i % 2 ? A('', { ...T('force', 2), ret: true }) : A('', T('draw', 2)))];
-  assert.ok(killTurn(d) >= 5, String(killTurn(d)));
+test('青の場に軽減は付けられない：以前の「軽減の青の場」はノーマルになる（先攻1ターン目に勝つループの対策）', () => {
+  const c = normalizeCard({ ...F(3, { fx: 'disc' }), auto: true });
+  assert.equal('fx' in c, false); assert.equal(autoName(c), '青の場'); assert.equal(cCost(c), 0);
+  assert.equal(normalizeCard(F(3, { fx: 'abil' })).fx, 'abil');
+  assert.equal(normalizeCard(F(3, { adds: [1], fx: 'disc' })).fx, undefined); // 青が基本の多色も同じ
+  assert.equal(normalizeCard(F(1, { adds: [3], fx: 'disc' })).fx, 'disc'); // 赤が基本なら、安くなるのは赤だけ
+  assert.equal(costP(PF(F(1, { adds: [3], fx: 'disc' })), A('', T('draw', 3)), [0]), 3);
 });

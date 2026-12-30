@@ -58,15 +58,12 @@ export function ok(p, req) {
 export const fireIdx = (p, c) => (c.texts || []).map((t, i) => !VERBS[t.v].hand && ok(p, tReq(t)) ? i : -1).filter(i => i >= 0);
 // 場の効果 fx（'disc' 軽減／'abil' 能力）が、基本の色 k で働いているか。何枚あっても1回分。止められている場は働かない
 export const fxOn = (p, fx, k) => p.field.some(f => !f.lock && f.card.fx === fx && f.card.color === k);
-// 軽減が効いているか。青だけは、自分の除外が blueDisc 枚以上のときだけ
-// （「引く」が最初から安いと手札が増え続け、「戻す」で山札も回復して、先攻1ターン目に勝ててしまう）
-export const discOn = (p, k) => fxOn(p, 'disc', k) && (k !== 3 || p.exile.length >= cfg.blueDisc);
 // 軽減：軽減の場がある色を、発動するテキストが使うなら、その色1つにつきコスト-1。攻撃カードは最低1
 export function costP(p, c, idx) {
   const base = costOf(c, idx);
   if (c.type === 'field') return base;
-  const cols = new Set(idx.filter(i => !VERBS[c.texts[i].v].noDisc).flatMap(i => tReq(c.texts[i])));
-  let d = 0; for (const k of cols) if (discOn(p, k)) d += cfg.fieldDisc;
+  const cols = new Set(idx.flatMap(i => tReq(c.texts[i])));
+  let d = 0; for (const k of cols) if (fxOn(p, 'disc', k)) d += cfg.fieldDisc;
   return Math.max(cfg.minAtk, base - d);
 }
 export const nowCost = (p, c, only) => c.type === 'field' ? cCost(c) : costP(p, c, only || fireIdx(p, c));
@@ -188,7 +185,7 @@ function doPlay(g, z, u, costs, only) {
 // ---- 反射：相手の番に、相手が攻撃カードを使ったとき（効果が出る前）、手札から使う ----
 // 跳ね返せるテキストの番号。have はコストに払える手札（反射のカード自身では払えない）
 // コストは誘発と同じ（2枚までのテキストは1枚、3枚以上は2枚）。♦の軽減の場があれば1安い（最低1）
-export const reflCost = (p, t) => Math.max(cfg.minAtk, reflPay(t) - (discOn(p, 4) ? cfg.fieldDisc : 0));
+export const reflCost = (p, t) => Math.max(cfg.minAtk, reflPay(t) - (fxOn(p, 'disc', 4) ? cfg.fieldDisc : 0));
 export const reflIdx = (p, fr, have = p.hand.length - 1) => ok(p, VERBS.refl.colors) ? fr.only.filter(i => canRefl(fr.card.texts[i]) && reflCost(p, fr.card.texts[i]) <= have) : [];
 const topFrame = g => g.res[g.res.length - 1];
 function askReflect(g) {
