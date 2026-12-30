@@ -10,7 +10,7 @@ export const COLORS = [1, 2, 3, 4];
 // 場の色の条件はない。中のテキストは場に色がある分だけ発動する。自分で使うときは、誘発を付けたテキスト1つにつきコスト+2
 
 // コストの数値。UIの「コストの数値」から書き換えられる（Object.assignで中身を更新する）
-export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 1, minAtk: 1, fieldFx: 1, fieldDisc: 1, blueDisc: 5, decay: true, trigPay: 1, trigBig: 3, trigPayBig: 2 };
+export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 1, minAtk: 1, fieldFx: 1, fieldDisc: 1, decay: true, trigPay: 1, trigBig: 3, trigPayBig: 2 };
 export const cfg = { ...DEF_CFG };
 export function setCfg(c) {
   const o = { ...DEF_CFG };
@@ -31,8 +31,8 @@ export const VERBS = {
   lock:   { name: '止める',         colors: [1, 3], period: 1, d: t => `相手の場の1枚を${t.period === 'long' ? '相手の次のターン終了まで' : 'このターンの間'}止める` },
   hdisc:  { name: '捨てさせる',     colors: [1, 2], count: 1, d: t => `相手の手札からランダムに${t.n}枚を墓地へ` },
   hexile: { name: '除外させる',     colors: [2, 3], count: 1, d: t => `相手が選んだ手札${t.n}枚を除外` },
-  // 拾う：コストは引くと同じだが、軽減は効かない（noDisc）。効かせると手札が増え、拾うカードどうしで拾い合って1ターンで勝ててしまう
-  back:   { name: '拾う',           colors: [3],    count: 1, noDisc: true, d: t => `自分の除外から最も新しい${t.n}枚を手札へ` },
+  // 拾う：コストは引くと同じ
+  back:   { name: '拾う',           colors: [3],    count: 1, d: t => `自分の除外から最も新しい${t.n}枚を手札へ` },
   // 反射：自分の番には使えない。場に♦がいる。相手が攻撃カードを使ったとき、手札から使う（コストは reflPay）
   refl:   { name: '反射',           colors: [4],    hand: true, d: () => '相手の攻撃カードのテキスト1つを跳ね返す' },
 };
@@ -41,8 +41,9 @@ export const VERBS = {
 //   軽減（disc）：基本の色を使う攻撃カードのコストが-1／能力（abil）：自分のターン開始時に、基本の色ごとの効果
 //   同じ色の同じ効果は重ならない。止められている場は、色も効果も働かない。色を足しても、効果は基本の色のものだけ
 export const FIELD_FX = { disc: '軽減', abil: '能力' };
-// その色の場に付けられる効果。♦の能力はまだ決めていないので、軽減だけ
-export const fxFor = k => k === 4 ? ['disc'] : ['disc', 'abil'];
+// その色の場に付けられる効果。青に軽減はない（「引く」が安くなると手札が増え続け、先攻1ターン目に勝ててしまう。除外の枚数で条件を付けても止まらなかった）
+// ♦の能力はまだ決めていないので、軽減だけ
+export const fxFor = k => ({ 3: ['abil'], 4: ['disc'] })[k] || ['disc', 'abil'];
 export const ABIL = {
   1: '相手の山札の上から1枚を墓地へ',
   2: '相手の墓地の一番古い1枚を除外（墓地が空なら、山札の下から1枚を除外）',
@@ -50,7 +51,7 @@ export const ABIL = {
 };
 // 盤面の小さいカードに書く短い文（詳しい文は fxText）
 export const ABIL_SHORT = { 1: '毎ターン山札を1枚削る', 2: '毎ターン墓地か山札の下を除外', 3: '毎ターン1枚多く引く' };
-export const fxText = c => c.fx === 'disc' ? `${CJ[c.color]}を使うカードが${cfg.fieldDisc}安い${c.color === 3 ? `（自分の除外が${cfg.blueDisc}枚以上のとき）` : ''}` : c.fx === 'abil' ? `自分のターン開始時、${ABIL[c.color]}` : '';
+export const fxText = c => c.fx === 'disc' ? `${CJ[c.color]}を使うカードが${cfg.fieldDisc}安い` : c.fx === 'abil' ? `自分のターン開始時、${ABIL[c.color]}` : '';
 
 // テキストに付けるキーワード。1つのテキストに付けられるのは「誘発」か「戻す」のどちらか片方だけ
 //   誘発（trig）：相手のターン中に相手の効果で山札から離れたとき、手札を払って使える（枚数が trigBig 未満なら trigPay 枚、以上なら trigPayBig 枚）。発動するのは誘発テキスト1つ
