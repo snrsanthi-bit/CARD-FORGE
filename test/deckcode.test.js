@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { T, F, A, AT } from '../engine/rules.js';
 import { TEMPLATES } from '../engine/templates.js';
-import { encodeDeck, decodeDeck } from '../engine/deckcode.js';
+import { encodeDeck, decodeDeck, keyIndex } from '../engine/deckcode.js';
 
 test('テキストごとの誘発が戻る。旧形式（先頭の t）は全テキストに誘発', () => {
   const card = A('', { ...T('mill', 2), trig: true }, T('gexile'));
@@ -59,4 +59,14 @@ test('デッキの一文も一緒に届く。書いていなければコード�
   assert.equal(decodeDeck(none).line, ''); assert.equal(encodeDeck({ name: t.name, cards: t.cards, line: '  ' }), none);
   assert.equal(decodeDeck(encodeDeck({ ...t, line: 'あ'.repeat(99) + '\n' })).line.length, 40);
   for (const x of TEMPLATES) { assert.ok(x.line.length <= 40, x.name); assert.ok(x.cards[x.face].type === 'atk'); }
+});
+
+test('キーカード：位置がコードに入り、読むと face で戻る。印がなければ何も入らない', () => {
+  const cards = TEMPLATES[0].cards.map(c => ({ ...c })), plain = decodeDeck(encodeDeck({ name: 'x', cards }));
+  assert.equal('face' in plain, false);
+  cards[7].key = true;
+  const d = decodeDeck(encodeDeck({ name: 'x', cards, face: 2 }));
+  assert.equal(d.face, 7); assert.ok(d.cards.every(c => !('key' in c)));
+  assert.equal(decodeDeck(encodeDeck({ name: 'x', cards: TEMPLATES[0].cards, face: 2 })).face, 2);
+  assert.equal(keyIndex({ cards: TEMPLATES[0].cards, face: 99 }), -1);
 });

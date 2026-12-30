@@ -5,7 +5,7 @@ import { hooks, createGame, me, opp, avail, ok, nowCost, canPay, endTurn, tryPla
 import { botStep } from '../bot/bot.js';
 import { smartStep, LEVELS } from '../bot/smart.js';
 import { simulate } from '../sim/simulate.js';
-import { encodeDeck, decodeDeck, cleanLine, LINE_MAX } from '../engine/deckcode.js';
+import { encodeDeck, decodeDeck, keyIndex, cleanLine, LINE_MAX } from '../engine/deckcode.js';
 import { STEPS, PART_NAMES, TUT_P1, TUT_P2, TUT_EXTRA, tutorialBot } from './tutorial.js';
 import { controls, paint } from './effects.js';
 import { okAct } from '../engine/match.js';
@@ -14,14 +14,16 @@ import * as friend from './friend.js';
 const KEY = 'cardedit-mock-v1';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
+// デッキのカードを写し、キーカードの位置を印に直す（印はカードに付けて、並べ替えてもついていくようにする）
+const withKey = d => { const k = keyIndex(d); return clone(d.cards).map((c, i) => { delete c.key; if (i === k) c.key = true; return c; }); };
 let uc = 1;
 const uid = () => 'u' + Date.now().toString(36) + (uc++);
 
 // ---- 状態 ----
 let G = null, hist = [], botTimer = null;
 let lib = { mine: [
-  { id: 'm-1', name: 'マイデッキ1', cards: clone(TEMPLATES[0].cards), line: TEMPLATES[0].line },
-  { id: 'm-2', name: 'マイデッキ2', cards: clone(TEMPLATES[1].cards), line: TEMPLATES[1].line },
+  { id: 'm-1', name: 'マイデッキ1', cards: withKey(TEMPLATES[0]), line: TEMPLATES[0].line },
+  { id: 'm-2', name: 'マイデッキ2', cards: withKey(TEMPLATES[1]), line: TEMPLATES[1].line },
 ] };
 let setup = { p: [{ deck: 'm-1', ctl: 'human', lvl: 'hard' }, { deck: 't-control', ctl: 'bot', lvl: 'hard' }], speed: 700, first: null };
 const BOT_LVLS = ['normal', 'hard', 'max'];
@@ -81,7 +83,7 @@ function addShared(d) {
   const code = encodeDeck(d), hit = shared().find(m => m.code === code);
   if (hit) return hit.id;
   const id = 's-' + uid();
-  shared().unshift({ id, name: d.name, code, cards: d.cards, line: d.line });
+  shared().unshift({ id, name: d.name, code, cards: d.cards, line: d.line, face: d.face });
   lib.shared = shared().slice(0, 10);
   persist();
   return id;
@@ -165,10 +167,10 @@ function rulesBody(c){
  ${sec('始め方',[`デッキは${DECK_SIZE}枚ちょうど`,'シャッフルしない。並べた順に上から引く','初期手札は上から2枚。先攻はコイントスで決まる'])}
  ${sec('ターンの流れ',['自分の墓地の一番古い1枚を除外','場の能力が働く','1枚引く（必ず引く）','カードを使う（場のカードも攻撃カードも、何枚でも）','ターンエンド'],'ol')}
  ${sec('カードの使い方',['手札からも墓地からも使える','場のカードは場に残り、色を出す','攻撃カードは、場に色が揃っているテキストだけ発動する','使った攻撃カードは除外される'])}`;
- const cost=sec('コスト',['右上の数字の枚数だけ、手札を墓地へ送る','墓地のカードでは払えない',`攻撃カードは最低${cfg.minAtk}`,'発動するテキストの分だけ払う',`軽減の場があると、その色を使うカードが${cfg.fieldDisc}安い`]);
- const price=sec('カードを強くするときのコスト',[on(has(t=>t.n>1),`枚数を1枚増やす +${cfg.step}`),on(!!c&&c.type==='atk'&&c.texts.length>1,`テキストを1つ追加 +${cfg.addText}`),on(has(t=>t.v==='draw'),`「引く」 +${cfg.drawBase}`),on(has(t=>t.sel==='any'),`除外するカードを選ぶ +${cfg.anySel}`),on(has(t=>t.period==='long'),`止める期間を延ばす +${cfg.lockLong}`),on(has(t=>t.trig),`誘発を付ける +${cfg.trigger}（誘発で使うときは手札${cfg.trigPay}枚、${cfg.trigBig}枚以上のテキストは${cfg.trigPayBig}枚）`),on(has(t=>t.ret),`戻すを付ける +${cfg.ret}`),on(field&&c.adds?.length,`場：色を1色足す +${cfg.addColor}`),on(field&&c.fx,`場：軽減か能力を付ける +${cfg.fieldFx}`),on(field&&c.resist,`場：ロックが効かない +${cfg.resist}`)]);
+ const cost=sec('コスト',['右上の数字の枚数だけ、手札を墓地へ送る','墓地のカードでは払えない',`攻撃カードは最低${cfg.minAtk}`,'発動するテキストの分だけ払う',`軽減の場があると、その色を使うカードが${cfg.fieldDisc}安い（「拾う」には効かない）`]);
+ const price=sec('カードを強くするときのコスト',[on(has(t=>t.n>1),`枚数を1枚増やす +${cfg.step}`),on(!!c&&c.type==='atk'&&c.texts.length>1,`テキストを1つ追加 +${cfg.addText}`),on(has(t=>t.v==='draw'||t.v==='back'),`「引く」「拾う」 +${cfg.drawBase}`),on(has(t=>t.sel==='any'),`除外するカードを選ぶ +${cfg.anySel}`),on(has(t=>t.period==='long'),`止める期間を延ばす +${cfg.lockLong}`),on(has(t=>t.trig),`誘発を付ける +${cfg.trigger}（誘発で使うときは手札${cfg.trigPay}枚、${cfg.trigBig}枚以上のテキストは${cfg.trigPayBig}枚）`),on(has(t=>t.ret),`戻すを付ける +${cfg.ret}`),on(field&&c.adds?.length,`場：色を1色足す +${cfg.addColor}`),on(field&&c.fx,`場：軽減か能力を付ける +${cfg.fieldFx}`),on(field&&c.resist,`場：ロックが効かない +${cfg.resist}`)]);
  const fx=sec('場の効果',[`場のカードには、軽減か能力のどちらか1つを付けられる（+${cfg.fieldFx}）`,'<b>軽減</b>：その色を使うカードが安くなる','<b>能力</b>：自分のターン開始時に、色ごとの効果が起きる',...COLORS.filter(k=>fxFor(k).includes('abil')).map(k=>on(field&&c.fx==='abil'&&c.color===k,`${orbs([k])} ${CJ[k]}：${ABIL[k]}`)),'同じ色の同じ効果は、何枚置いても1回分','止められている間は、色も効果も働かない']);
- const kw=sec('誘発',['相手のターン中に、相手の効果で山札から離れたとき（引かされた・削られた・除外された）、その場で使える',`コストは手札から。${cfg.trigBig-1}枚までのテキストは${cfg.trigPay}枚、${cfg.trigBig}枚以上は${cfg.trigPayBig}枚。払えなければ使えない`,'発動するのは、誘発を付けたテキストのうち1つだけ','使うかどうかは自由','1つのテキストに付けられるのは、誘発か戻すのどちらか片方だけ'])+sec('戻す',['そのテキストで動かした枚数だけ、自分の除外から山札の下へ戻す（新しい順）','山札はライフなので、戻した分だけ回復する'])+sec('反射',['相手の番に、相手が手札か墓地から攻撃カードを使ったとき、効果が出る前に手札から使う。場に♦（金の場）が必要','そのカードのテキストを1つ選び、使った相手に跳ね返す。残りのテキストはそのまま発動する',`コストは誘発と同じ。${cfg.trigBig-1}枚までのテキストは手札${cfg.trigPay}枚、${cfg.trigBig}枚以上は${cfg.trigPayBig}枚（♦の軽減の場があれば1安い）。反射のカード自身では払えない`,'「引く」と、誘発で使われたカードは跳ね返せない','跳ね返した効果では、誘発は起きない。「戻す」も働かない','1枚の攻撃カードに使えるのは1回。使った反射は除外される','反射は、テキストが1つだけのカードにする']);
+ const kw=sec('誘発',['相手のターン中に、相手の効果で山札から離れたとき（引かされた・削られた・除外された）、その場で使える',`コストは手札から。${cfg.trigBig-1}枚までのテキストは${cfg.trigPay}枚、${cfg.trigBig}枚以上は${cfg.trigPayBig}枚。払えなければ使えない`,'発動するのは、誘発を付けたテキストのうち1つだけ','使うかどうかは自由','1つのテキストに付けられるのは、誘発か戻すのどちらか片方だけ'])+sec('戻す',['そのテキストで動かした枚数だけ、自分の除外から山札の下へ戻す（新しい順）','山札はライフなので、戻した分だけ回復する'])+sec('反射',['相手の番に、相手が手札か墓地から攻撃カードを使ったとき、効果が出る前に手札から使う。場に♦（金の場）が必要','そのカードのテキストを1つ選び、使った相手に跳ね返す。残りのテキストはそのまま発動する',`コストは誘発と同じ。${cfg.trigBig-1}枚までのテキストは手札${cfg.trigPay}枚、${cfg.trigBig}枚以上は${cfg.trigPayBig}枚（♦の軽減の場があれば1安い）。反射のカード自身では払えない`,'「引く」「拾う」と、誘発で使われたカードは跳ね返せない','跳ね返した効果では、誘発は起きない。「戻す」も働かない','1枚の攻撃カードに使えるのは1回。使った反射は除外される','反射は、テキストが1つだけのカードにする']);
  const list=`<section><h3>効果と必要な色</h3><ul class="verbs">${verbs}</ul></section>`;
  return`<div class="rules">${c!==undefined?list+price+fx+kw+cost+basics:basics+cost+fx+kw+list+price}</div>`;
 }
@@ -429,7 +431,7 @@ function editH(){
   if(i===20)slots+=`<div class="group" style="color:var(--red)">20枚を超えています</div>`;
   if(i<D.length){
    const x=D[i],on=i===S.sel,k=costNum(x);
-   slots+=`<div class="slot${on?' sel':''}"${ro||small()?'':` draggable="true" data-drag="${i}"`} data-a="sel" data-i="${i}" role="button" tabindex="0"${i>=20?' style="border-color:var(--red)"':''}><small>${ro||small()?'':'⠿ '}${pad(i+1)}</small>${orbs(cardColors(x))}<span class="slotbody"><span class="name">${esc(x.name)}</span><small>${x.type==='field'?'場':''}${k?(x.type==='field'?'・':'')+'コスト'+k:''}</small></span>${on&&!ro&&S.move==null?`<span class="updown"><button type="button" data-a="up" data-i="${i}" aria-label="上へ"${i?'':' disabled'}>↑</button><button type="button" data-a="down" data-i="${i}" aria-label="下へ"${i<D.length-1?'':' disabled'}>↓</button></span>`:''}</div>`;
+   slots+=`<div class="slot${on?' sel':''}"${ro||small()?'':` draggable="true" data-drag="${i}"`} data-a="sel" data-i="${i}" role="button" tabindex="0"${i>=20?' style="border-color:var(--red)"':''}><small>${ro||small()?'':'⠿ '}${pad(i+1)}</small>${orbs(cardColors(x))}<span class="slotbody"><span class="name">${x.key?'<b class="keymark" title="キーカード">★</b>':''}${esc(x.name)}</span><small>${x.type==='field'?'場':''}${k?(x.type==='field'?'・':'')+'コスト'+k:''}</small></span>${on&&!ro&&S.move==null?`<span class="updown"><button type="button" data-a="up" data-i="${i}" aria-label="上へ"${i?'':' disabled'}>↑</button><button type="button" data-a="down" data-i="${i}" aria-label="下へ"${i<D.length-1?'':' disabled'}>↓</button></span>`:''}</div>`;
   }else if(!ro)slots+=`<div class="slot" style="cursor:default;opacity:.75"><small>&nbsp; ${pad(i+1)}</small><span class="name subtitle">空きスロット</span><button type="button" data-a="addF" style="padding:3px 8px;font-size:calc(12px*var(--fs))">＋場</button><button type="button" data-a="addA" style="padding:3px 8px;font-size:calc(12px*var(--fs))">＋攻撃</button></div>`;
  }
  if(small()&&!two()&&S.move!=null)return touchbarH(dk,c)+`<div class="builder"><section class="pane" data-p="list"><div class="slots">${slots}</div></section></div>`;
@@ -448,9 +450,10 @@ function editH(){
    ${V.count&&small()?`<div class="step nums">枚数 ${[1,2,3,4].map(n=>`<button type="button" data-a="cnt" data-j="${j}" data-d="${n-t.n}" class="${n===t.n?'current':''}" aria-pressed="${n===t.n}">${n}枚</button>`).join('')}</div>`:V.count?`<div class="step">枚数 <button type="button" data-a="cnt" data-j="${j}" data-d="-1" aria-label="枚数を減らす"${t.n<=1?' disabled':''}>−</button><b>${t.n}</b><button type="button" data-a="cnt" data-j="${j}" data-d="1" aria-label="枚数を増やす"${t.n>=4?' disabled':''}>＋</button></div>`:''}
    ${V.sel?`<label><input type="checkbox" id="f-s${j}" data-f="sel" data-j="${j}"${t.sel==='any'?' checked':''}> 除外するカードを任意に選ぶ（+${cfg.anySel}）</label>`:''}
    ${V.period?`<label><input type="checkbox" id="f-p${j}" data-f="period" data-j="${j}"${t.period==='long'?' checked':''}> 相手の次のターン終了まで（+${cfg.lockLong}）</label>`:''}
+   ${t.v==='back'?'<p class="subtitle">使い終わったカードや除外されたカードを、新しい順に手札へ戻します。コストは「引く」と同じですが、<b>軽減は効きません</b>。</p>':''}
    ${t.v==='refl'?'<p class="subtitle">相手の番に、相手が攻撃カードを使ったとき、手札から使うカードです。場に♦（金の場）が必要です。コストは誘発と同じで、'+`${cfg.trigBig-1}枚までのテキストは手札${cfg.trigPay}枚、${cfg.trigBig}枚以上は${cfg.trigPayBig}枚`+'です（♦の軽減の場があれば1安い）。ほかのテキストやキーワードとは組み合わせられません。</p></div>':`<div class="step">キーワード</div><div class="chips">${[['','なし'],['trig',`誘発（+${cfg.trigger}）`],...(canRet(t)?[['ret',`戻す（+${cfg.ret}）`]]:[])].map(([k,l])=>{const on=(t.trig?'trig':t.ret?'ret':'')===k;return`<button type="button" class="chip${on?' current':''}" data-a="kw" data-j="${j}" data-k="${k}" aria-pressed="${on}">${l}</button>`}).join('')}</div></div>`}`}).join('')+(isRefl(c)?'':'<button type="button" data-a="addT">＋ テキストを追加</button>')+(isRefl(c)?'':`<div class="block"><p class="subtitle">キーワードは、1つのテキストにどちらか片方だけ付けられます。</p><p class="subtitle">${orbs(['T'])} <b>誘発</b>：相手のターン中に、相手の効果でこのカードが山札から離れたとき（引かされた・削られた・除外された）、手札を払って使える（${cfg.trigBig-1}枚までのテキストは${cfg.trigPay}枚、${cfg.trigBig}枚以上は${cfg.trigPayBig}枚）。発動するのは誘発を付けたテキストのうち1つだけ。</p><p class="subtitle"><b>戻す</b>：そのテキストで実際に動かした枚数だけ、自分の除外から新しい順に山札の下へ戻す。山札はライフなので、その分だけ回復する。</p></div>`);
   const nameH=`<p>カード名 <span class="subtitle">${c.auto?'（自動・中身に合わせて変わります）':`（自由記述・自動なら「${esc(autoName(c))}」）`}</span></p><div class="flex" style="flex-wrap:nowrap"><input class="nameinput" id="f-name" data-f="name" maxlength="30" value="${esc(c.name)}" placeholder="${esc(autoName(c))}" aria-label="カード名">${c.auto?'':'<button type="button" data-a="autoName" style="white-space:nowrap">自動に戻す</button>'}</div>`;
-  edit=`<section class="pane" data-p="edit"><h2>カード編集 <small class="subtitle">SLOT ${pad(S.sel+1)}</small></h2><div class="flex"><button type="button" data-a="kind" data-k="field" class="${c.type==='field'?'current':''}">場のカード</button><button type="button" data-a="kind" data-k="atk" class="${c.type==='atk'?'current':''}">攻撃カード</button></div>
+  edit=`<section class="pane" data-p="edit"><h2>カード編集 <small class="subtitle">SLOT ${pad(S.sel+1)}</small></h2><div class="flex"><button type="button" data-a="kind" data-k="field" class="${c.type==='field'?'current':''}">場のカード</button><button type="button" data-a="kind" data-k="atk" class="${c.type==='atk'?'current':''}">攻撃カード</button><button type="button" data-a="key" class="keybtn${c.key?' current':''}" aria-pressed="${!!c.key}" title="デッキ一覧に、このカードを出します">${c.key?'★ キーカード':'☆ キーカードにする'}</button></div>
   ${small()?body+nameH:nameH+body}<div class="flex" style="margin-top:16px"><button type="button" data-a="dup" data-i="${S.sel}">複製</button><button type="button" data-a="del" data-i="${S.sel}">削除</button></div></section>`;
  }
  if(c){const k=cCost(c);prev+=`${cardH(c)}<div class="total"><div><span>合計コスト</span><small>${isRefl(c)?`${cfg.trigBig-1}枚までのテキストは手札${cfg.trigPay}枚、${cfg.trigBig}枚以上は${cfg.trigPayBig}枚`:`手札${k}枚を墓地へ`}${c.type==='atk'&&c.texts.length>1?'<br>（全テキスト発動時）':''}</small></div><strong class="cost-value">${isRefl(c)?'♦':k}</strong></div>`}
@@ -462,7 +465,7 @@ function editH(){
 }
 const lineH=dk=>lineOf(dk)?`<p class="deckline">${esc(lineOf(dk))}</p>`:'';
 /* デッキ一覧（最初の画面）：何をするデッキかを一文で見比べて、対戦か編集に進む */
-const faceOf=dk=>dk.cards[dk.face]||dk.cards.filter(c=>c.type==='atk').sort((a,b)=>cCost(b)-cCost(a))[0]||dk.cards[0];
+const faceOf=dk=>dk.cards[keyIndex(dk)]||dk.cards.filter(c=>c.type==='atk').sort((a,b)=>cCost(b)-cCost(a))[0]||dk.cards[0];
 function deckCardH(dk){
  const f=faceOf(dk),line=lineOf(dk),mine=!isTpl(dk.id),pr=deckProblem(dk.cards),ks=COLORS.filter(k=>dk.cards.some(c=>cardColors(c).includes(k)));
  return`<article class="deckcard">${f?cardH(f):'<div class="card noface" aria-hidden="true"></div>'}<div class="deckinfo"><h3>${esc(dk.name)}</h3><div class="deckcolors">${ks.map(k=>`<span>${orbs([k])}${CJ[k]}</span>`).join('')}</div>
@@ -501,7 +504,7 @@ function render(){
 }
 
 /* ================= 操作 ================= */
-const MUT=['up','down','dup','del','addF','addA','allAuto','kind','verb','kw','cnt','swatch','addColor','fx','addT','delT','autoName'];
+const MUT=['key','up','down','dup','del','addF','addA','allAuto','kind','verb','kw','cnt','swatch','addColor','fx','addT','delT','autoName'];
 const NEEDS_GAME=['play','end','undo','pick','tog','ok','cancel','trigY','trigN','exile','logT'];
 function act(a,d){
  if(a==='noop')return;
@@ -560,7 +563,8 @@ function act(a,d){
   S.sel=i;if(!two()||S.page==='list')S.page='edit';break; // 2列のときは、確認やルールを開いたままカードを選べる
  case'up':if(i>0){[D[i-1],D[i]]=[D[i],D[i-1]];S.sel=i-1}break;
  case'down':if(i<D.length-1){[D[i+1],D[i]]=[D[i],D[i+1]];S.sel=i+1}break;
- case'dup':if(D[i]){D.splice(i+1,0,clone(D[i]));S.sel=i+1}break;
+ case'key':{const c=D[S.sel];if(!c)break;const on=!c.key;D.forEach(x=>{delete x.key});if(on)c.key=true;flash(on?`「${c.name}」をキーカードにしました`:'キーカードを外しました。一覧には、一番コストの高いカードが出ます');return persist()}
+ case'dup':if(D[i]){D.splice(i+1,0,clone(D[i]));delete D[i+1].key;S.sel=i+1}break;
  case'del':if(D[i]){D.splice(i,1);S.sel=Math.max(0,Math.min(S.sel,D.length-1));S.page='list'}break;
  case'addF':D.push(F(1));S.sel=D.length-1;S.page='edit';break;
  case'addA':D.push(A('',T('mill')));S.sel=D.length-1;S.page='edit';break;
@@ -576,7 +580,7 @@ function act(a,d){
  case'delT':edc().texts.splice(+d.j,1);sync(edc());break;
  case'autoName':edc().auto=true;sync(edc());break;
  case'newDeck':{const id='m-'+uid();lib.mine.push({id,name:'新しいデッキ',cards:[]});S.edit=id;S.sel=0;S.page='list';S.view='edit';break}
- case'copyDeck':{const id='m-'+uid();lib.mine.push({id,name:dk.name.replace(/（コピー）$/,'')+'（コピー）',line:lineOf(dk),cards:clone(dk.cards).map(c=>{delete c.uid;return c})});S.edit=id;S.sel=0;S.page='list';flash('マイデッキにコピーしました');return persist()}
+ case'copyDeck':{const id='m-'+uid();lib.mine.push({id,name:dk.name.replace(/（コピー）$/,'')+'（コピー）',line:lineOf(dk),cards:withKey(dk).map(c=>{delete c.uid;return c})});S.edit=id;S.sel=0;S.page='list';flash('マイデッキにコピーしました');return persist()}
  case'delDeck':S.modal='delDeck';break;
  case'delDeckOk':{lib.mine=lib.mine.filter(m=>m.id!==dk.id);setup.p.forEach(p=>{if(p.deck===dk.id)p.deck=lib.mine[0].id});S.edit=lib.mine[0].id;S.sel=0;S.modal=null;S.view='decks';break}
  case'copyText':{const el=document.getElementById(d.v);try{navigator.clipboard.writeText(el.value).then(()=>flash('コピーしました'),()=>{el.select();flash('選択しました。手動でコピーしてください')})}catch(e){el.select();flash('選択しました。手動でコピーしてください')}return}
@@ -594,7 +598,7 @@ function act(a,d){
  case'copy':try{navigator.clipboard.writeText(JSON.stringify(lib.mine)).then(()=>flash('コピーしました'),()=>flash('コピーできませんでした。欄から手動でコピーしてください'))}catch(e){flash('コピーできませんでした')}return;
  case'import':try{
    const raw=document.getElementById('imp').value.trim();
-   if(raw&&!/^[\[{]/.test(raw)){const d=decodeDeck(raw);const id='m-'+uid();lib.mine.push({id,name:d.name,cards:d.cards,line:d.line});S.edit=id;S.sel=0;S.modal=null;persist();flash(`「${d.name}」を読み込みました`);return}
+   if(raw&&!/^[\[{]/.test(raw)){const d=decodeDeck(raw);const id='m-'+uid();lib.mine.push({id,name:d.name,cards:withKey(d),line:d.line});S.edit=id;S.sel=0;S.modal=null;persist();flash(`「${d.name}」を読み込みました`);return}
    let v=JSON.parse(raw);
    if(v&&Array.isArray(v.p1)&&Array.isArray(v.p2))v=[{name:'読み込み1',cards:v.p1},{name:'読み込み2',cards:v.p2}];
    if(!Array.isArray(v)||!v.length)throw 0;

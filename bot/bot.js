@@ -14,6 +14,7 @@ export function textVal(t, p, o) {
     case 'hdisc': return Math.min(n, o.hand.length) * 1.6;
     case 'hexile': return Math.min(n, o.hand.length) * 2;
     case 'lock': return o.field.some(f => !f.card.resist && !f.lock) ? (t.period === 'long' ? 3 : 1.2) : 0;
+    case 'back': return Math.min(n, p.exile.length) * 1.6; // 引くと違い、山札が減らない
     case 'draw': return p.deck.length > n + 2 ? n * 1.2 : -50;
   }
   return 0;
@@ -30,7 +31,7 @@ export function planCard(p, o, c, z, free = false) {
     if (cost > hand) continue;
     let v = S.reduce((a, i) => a + textVal(c.texts[i], p, o), 0);
     // 戻す：動かす枚数ぶん、除外から山札の下へ。山札はライフなので、1枚削るのに近い価値がある
-    const lim = { mill: o.deck.length, bexile: o.deck.length, force: o.deck.length, draw: p.deck.length, gexile: o.grave.length, hdisc: o.hand.length, hexile: o.hand.length };
+    const lim = { mill: o.deck.length, bexile: o.deck.length, force: o.deck.length, draw: p.deck.length, gexile: o.grave.length, hdisc: o.hand.length, hexile: o.hand.length, back: p.exile.length };
     const mv = S.filter(i => c.texts[i].ret).reduce((a, i) => a + Math.min(c.texts[i].n || 1, lim[c.texts[i].v] || 0), 0);
     if (mv) v += Math.min(mv, p.exile.length) * 2.5;
     if (S.reduce((a, i) => a + deckDmg(c.texts[i], o), 0) >= o.deck.length) v += 100; // とどめ

@@ -62,7 +62,7 @@ export const fxOn = (p, fx, k) => p.field.some(f => !f.lock && f.card.fx === fx 
 export function costP(p, c, idx) {
   const base = costOf(c, idx);
   if (c.type === 'field') return base;
-  const cols = new Set(idx.flatMap(i => tReq(c.texts[i])));
+  const cols = new Set(idx.filter(i => !VERBS[c.texts[i].v].noDisc).flatMap(i => tReq(c.texts[i])));
   let d = 0; for (const k of cols) if (fxOn(p, 'disc', k)) d += cfg.fieldDisc;
   return Math.max(cfg.minAtk, base - d);
 }
@@ -257,6 +257,10 @@ function effect(g, t, fr, p, o, rf) {
       const m = o.grave.splice(Math.max(0, o.grave.length - n)); o.exile.push(...m); fr.moved = (fr.moved || 0) + m.length; log(g, `  ${o.name}の墓地から${m.length}枚除外`); break;
     }
     case 'bexile': fr.draw = { who: other, left: n, done: 0, why: 'bexile', to: 'exile', from: 'bottom' }; return drawSome(g, fr.draw);
+    case 'back': {
+      const m = p.exile.splice(Math.max(0, p.exile.length - n)); p.hand.push(...m); fr.moved = (fr.moved || 0) + m.length;
+      log(g, m.length ? `  除外から「${m.map(c => c.name).join('」「')}」を手札へ` : '  除外にカードがない'); break;
+    }
     case 'draw': fr.draw = { who: own, left: n, done: 0, why: 'self' }; return drawSome(g, fr.draw);
     case 'force': fr.draw = { who: other, left: n, done: 0, why: 'force' }; return drawSome(g, fr.draw);
     case 'lock': {

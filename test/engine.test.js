@@ -640,3 +640,33 @@ test('金（♦）の場：反射には♦の場がいる。軽減で1安くな�
   l.p2.field[0].lock = { exp: 99 }; l.p1.hand.push({ ...A('削1', T('mill')), uid: 'n2' }); tryPlay(l.g, 'hand', 'n2'); payAll(l.g);
   assert.equal(l.g.pending, null);
 });
+
+test('拾う：除外から新しい順に手札へ。コストは引くと同じで、軽減は効かない', () => {
+  assert.deepEqual([1, 2, 3, 4].map(n => cCost(A('', T('back', n)))), [1, 2, 3, 4].map(n => cCost(A('', T('draw', n)))));
+  const run = (card, ex) => {
+    const g = game([F(1)], [F(1)]), p = me(g);
+    p.field = [{ card: { ...F(3, { fx: 'disc' }), uid: 'f' }, lock: null }];
+    p.hand = [{ ...card, uid: 'k' }, ...[...Array(5)].map((_, i) => ({ ...F(2), uid: 'c' + i }))];
+    p.exile = ex.map(n => ({ ...A(n, T('mill')), uid: n }));
+    const deck = p.deck.length; tryPlay(g, 'hand', 'k'); const need = g.pending.need;
+    g.pending.sel = p.hand.filter(c => c.uid !== 'k').slice(0, need).map(c => c.uid); confirmPick(g);
+    return { g, p, need, up: p.deck.length - deck };
+  };
+  const a = run(A('拾2', T('back', 2)), ['古', '中', '新']);
+  assert.equal(a.need, 2); // 青の軽減があっても2のまま
+  assert.deepEqual(a.p.hand.slice(-2).map(c => c.name), ['中', '新']);
+  assert.deepEqual(a.p.exile.map(c => c.name), ['古', '拾2']); // 使ったカード自身は、解決してから除外へ
+  assert.equal(run(A('引2', T('draw', 2)), []).need, 1);
+  const r = run(A('拾戻', { ...T('back', 1), ret: true }), ['古', '新']); // 1枚拾い、残りから1枚回復
+  assert.equal(r.up, 1); assert.equal(r.p.hand.at(-1).name, '新'); assert.equal(r.p.deck.at(-1).name, '古');
+  assert.equal(run(A('拾2', T('back', 2)), []).p.exile.length, 1); // 除外が空なら何も起きない
+});
+
+test('拾う：反射できない。誘発でも使え、直前に使った反射を拾い直せる', () => {
+  assert.equal(reflScene(A('拾', T('back', 1))).g.pending, null);
+  const { g, p2 } = forceScene([AT('誘発拾い', T('back', 2))], 1, [F(3)]);
+  p2.exile.push({ ...A('反射', T('refl')), uid: 'rx' });
+  use(g, me(g), '誘い'); assert.equal(g.pending.kind, 'trigger');
+  useTrigger(g, true); assert.equal(g.pending.need, 1); payAll(g);
+  assert.ok(p2.hand.some(c => c.uid === 'rx'));
+});
