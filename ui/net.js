@@ -2,7 +2,9 @@
 // 相手を見つけるための橋渡しだけ、PeerJS の公開サーバーを使う（対戦の中身は通らない）。
 // ほかの方式（Firebase など）に替えるときは、このファイルの openLink だけを同じ形で作り直せばよい。
 const PREFIX = 'cardforge-r1-';
-const PING = 4000, DEAD = 14000, RETRY = 2500;
+const PING = 4000, DEAD = 14000, RETRY = 2500, AWAY = 5000, STUCK = 15000;
+// 使っているブラウザと端末（つながらないときの「状態の文字」用）
+const device = () => { const u = navigator.userAgent, v = r => (u.match(r) || [])[1] || '', os = /iPhone|iPad/.test(u) ? 'iOS' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'ほか', b = /CriOS|FxiOS|Line\/|FBAN|Instagram|Twitter/.test(u) ? 'アプリ内/' + (u.match(/CriOS|FxiOS|Line|FBAN|Instagram|Twitter/) || [])[0] : /Edg\//.test(u) ? 'Edge' + v(/Edg\/([\d]+)/) : /Firefox/.test(u) ? 'Firefox' + v(/Firefox\/([\d]+)/) : /Chrome/.test(u) ? 'Chrome' + v(/Chrome\/([\d]+)/) : 'Safari' + v(/Version\/([\d.]+)/); return `${os} ${b}`; };
 
 let lib;
 const loadPeer = () => lib || (lib = new Promise((ok, ng) => {
@@ -13,10 +15,11 @@ const loadPeer = () => lib || (lib = new Promise((ok, ng) => {
 /**
  * 部屋につなぐ。切れても、close するまで自動でつなぎ直す
  * host: 部屋を作った側か ／ hello(): つながった直後に送る内容 ／ accept(msg): 部屋側で、その相手を入れてよいか
- * on.msg(内容) on.up() つながった on.down() 切れた on.ready() 部屋が開いて待てる状態になった on.fail(理由)
+ * on.msg(内容) on.up() つながった on.down() 切れた on.ready() 部屋が開いて待てる状態になった on.fail(理由) on.step() 進み具合が変わった
  */
 export function openLink({ room, host, hello, accept, on }) {
-  let peer = null, conn = null, last = 0, closed = false, timer = null, up = false;
+  let peer = null, conn = null, last = 0, closed = false, timer = null, up = false, away = 0, tries = 0, pc = null;
+  const kinds = new Set(); // 自分の経路の種類（host 同じ回線の中／srflx 外から見える住所／relay 中継）。住所そのものは残さない
   const opts = window.CARDFORGE_PEER || {}; // 確認用に、橋渡しのサーバーを差し替えられる
   const later = f => { clearTimeout(timer); timer = setTimeout(() => { if (!closed) f(); }, RETRY); };
   const put = (c, m) => { try { if (c && c.open) c.send(m); } catch (e) {} };
@@ -25,7 +28,16 @@ export function openLink({ room, host, hello, accept, on }) {
     if (conn && conn !== c) { const o = conn; conn = null; try { o.close(); } catch (e) {} }
     conn = c; last = Date.now(); up = true; on.up(); on.msg(m);
   }
+  // 相手から返事は来たのに、まだつながっていない（＝2台の間の経路が作れない）
+  const answered = c => !!(c && !c.open && c.peerConnection && c.peerConnection.remoteDescription);
   function wire(c) {
+    tries++; pc = c.peerConnection || null;
+    if (pc) {
+      pc.addEventListener('icecandidate', e => { const k = e.candidate && (e.candidate.candidate.match(/ typ (\w+)/) || [])[1]; if (k) kinds.add(k); });
+      pc.addEventListener('iceconnectionstatechange', () => { if (!closed) on.step(); });
+    }
+    let opened = false; c.on('open', () => { opened = true; });
+    setTimeout(() => { if (!closed && !up && answered(c)) on.fail('route'); }, STUCK);
     const greet = () => put(c, { t: 'hello', ...hello() });
     if (c.open) greet(); else c.on('open', greet);
     c.on('data', m => {
@@ -40,7 +52,7 @@ export function openLink({ room, host, hello, accept, on }) {
       if (m.t !== 'ping') on.msg(m);
     });
     c.on('close', () => { if (c === conn) down(); else if (!host && !conn) later(dial); });
-    c.on('error', () => { if (c === conn) down(); });
+    c.on('error', e => { if (c === conn) down(); else if (!opened && !closed && !up && e && e.type === 'negotiation-failed') on.fail('route'); });
   }
   function dial() {
     if (closed || up) return;
@@ -69,9 +81,18 @@ export function openLink({ room, host, hello, accept, on }) {
     });
   }
   const beat = setInterval(() => { if (!up) return; if (Date.now() - last > DEAD) return down(); put(conn, { t: 'ping' }); }, PING);
-  const wake = () => { if (closed || document.hidden) return; if (up) { put(conn, { t: 'ping' }); if (Date.now() - last > DEAD) down(); } if (peer && peer.disconnected && !peer.destroyed) try { peer.reconnect(); } catch (e) {} if (!up && !host) later(dial); };
-  document.addEventListener('visibilitychange', wake); addEventListener('online', wake);
-  function stop() { clearTimeout(timer); clearInterval(beat); document.removeEventListener('visibilitychange', wake); removeEventListener('online', wake); const p = peer; peer = conn = null; up = false; setTimeout(() => { try { p && p.destroy(); } catch (e) {} }, 400); }
+  // スマホは、ほかのアプリに移っている間ページを止める。戻ったとき橋渡しのサーバーとは切れていても気づけないので、つなぎ直す（同じ部屋の名前のまま）
+  const wake = () => {
+    if (closed) return;
+    if (document.hidden) { away = away || Date.now(); return; }
+    const long = away && Date.now() - away > AWAY; away = 0;
+    if (long && peer && peer.open && !peer.destroyed) try { peer.disconnect(); } catch (e) {}
+    if (up) { put(conn, { t: 'ping' }); if (Date.now() - last > DEAD) down(); } if (peer && peer.disconnected && !peer.destroyed) try { peer.reconnect(); } catch (e) {} if (!up && !host) later(dial);
+  };
+  document.addEventListener('visibilitychange', wake); addEventListener('online', wake); addEventListener('pageshow', wake);
+  function stop() { clearTimeout(timer); clearInterval(beat); document.removeEventListener('visibilitychange', wake); removeEventListener('online', wake); removeEventListener('pageshow', wake); const p = peer; peer = conn = null; up = false; setTimeout(() => { try { p && p.destroy(); } catch (e) {} }, 400); }
   start();
-  return { send: m => put(conn, m), close: () => { closed = true; stop(); } };
+  /** どこまで進んでいるか。友達に送ってもらえば、つながらない場所がわかる */
+  const info = () => [device(), host ? '作った側' : '入る側', `サーバー${peer && peer.open ? '○' : '×'}`, `相手${up ? '○' : pc && pc.remoteDescription ? '返事あり' : tries ? '返事なし' : '未着'}`, `経路${pc ? pc.iceConnectionState : 'なし'}`, `種類${[...kinds].sort().join('+') || 'なし'}`, `${tries}回`].join(' / ');
+  return { info, send: m => put(conn, m), close: () => { closed = true; stop(); } };
 }
