@@ -85,7 +85,9 @@ select.nameinput{width:100%}
 .tutorial-highlight{position:fixed;z-index:39;pointer-events:none;border-radius:6px;outline:1px solid #d9b675;outline-offset:4px;box-shadow:0 0 0 9999px rgb(0 0 0 / 65%),0 0 24px rgb(217 182 117 / 20%);animation:gold-pulse 2.5s ease-in-out infinite}
 @keyframes gold-pulse{0%,100%{outline-color:#a88851}50%{outline-color:#ffe1a3}}
 @media (prefers-reduced-motion:reduce){.tutorial-highlight{animation:none}}
-.coach.left{right:auto;left:16px}
+.coach.up{bottom:auto;top:80px}
+/* 狭い画面では、確認画面を説明の左に収める */
+@media (max-width:1430px){#root:has(.coach) .modalback{padding-right:412px}}
 
 /* 演出・効果音・BGM */
 .life strong{display:inline-block}
