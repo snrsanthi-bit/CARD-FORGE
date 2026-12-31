@@ -180,7 +180,27 @@ function doPlay(g, z, u, costs, only) {
   }
   if (card.type === 'field') { p.field.push({ card, lock: null }); return; }
   pushFrame(g, card, g.cur, only || fireIdx(p, card));
-  if (!askReflect(g)) resolve(g);
+  if (!askBlock(g) && !askReflect(g)) resolve(g);
+}
+// ---- 守り（青の場の効果）：相手の番に、相手が攻撃カードを使ったとき（効果が出る前）、そのカードを丸ごと防ぐ ----
+// 防いだ場は、このターンの終わり（＝次の自分のターン開始）まで止まる。守りの場が複数あれば、1枚ずつ防げる
+const guards = p => p.field.filter(f => !f.lock && f.card.fx === 'guard' && f.card.color === 3);
+function askBlock(g) {
+  const who = 1 - g.cur, fr = topFrame(g);
+  if (!guards(g.ps[who]).length || !fr.only.some(i => canRefl(fr.card.texts[i]))) return false; // 自分だけに効くカード（引く・拾う）は防げない
+  g.pending = { kind: 'block', who, card: fr.card };
+  return true;
+}
+/** 守りで防ぐかどうか（任意） */
+export function useBlock(g, yes) {
+  const pd = g.pending; if (!pd || pd.kind !== 'block') return;
+  g.pending = null;
+  if (!yes) { if (!askReflect(g)) resolve(g); return; }
+  save(g);
+  const P = g.ps[pd.who], f = guards(P).sort((a, b) => fieldColors(a.card).length - fieldColors(b.card).length)[0];
+  f.lock = { exp: g.turn }; topFrame(g).blocked = true; g.blockN = (g.blockN || 0) + 1;
+  log(g, `  ${P.name}の「${f.card.name}」が防いだ`);
+  resolve(g);
 }
 // ---- 反射：相手の番に、相手が攻撃カードを使ったとき（効果が出る前）、手札から使う ----
 // 跳ね返せるテキストの番号。have はコストに払える手札（反射のカード自身では払えない）
@@ -230,7 +250,7 @@ function resolveStack(g) {
     if (!fr.card) { g.res.pop(); continue; } // 場の能力で山札を動かしただけの枠
     if (checkLO(g)) return;
     const p = g.ps[fr.owner], o = g.ps[1 - fr.owner];
-    if (fr.i < fr.card.texts.length) {
+    if (!fr.blocked && fr.i < fr.card.texts.length) {
       const t = fr.card.texts[fr.i]; fr.i++;
       if (!fr.only.includes(fr.i - 1)) { log(g, `  ${ok(p, tReq(t)) ? '発動しない（選ばなかった）' : '不発（色が足りない）'}：${VERBS[t.v].name}`); continue; }
       const rf = fr.rf === fr.i - 1; // 跳ね返されたテキスト：撃った側と受ける側を入れ替えて解決する

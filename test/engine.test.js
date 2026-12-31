@@ -688,3 +688,17 @@ test('デッキのアイコン：コードで渡せて、おかしな値は捨�
   const g = createGame([{ ...d, deckName: 'a', ctl: 'human' }, { cards: d.cards, deckName: 'b', ctl: 'bot' }], { first: 0 });
   assert.equal(g.ps[0].av, 'cobra'); assert.equal('av' in g.ps[1], false);
 });
+
+test('守りの青の場：相手の攻撃カードを丸ごと防ぎ、次の自分のターン開始まで止まる。1枚につき1回', async () => {
+  const { avail, useBlock, endTurn: end, tryPlay: tp, confirmPick: cp } = await import('../engine/game.js');
+  const m3 = () => A('', T('mill', 3)), g = createGame([{ deckName: 'a', cards: Array.from({ length: 20 }, m3), ctl: 'human' }, { deckName: 'b', cards: Array.from({ length: 20 }, () => A('', T('draw'))), ctl: 'human' }], { first: 0 });
+  const [p, o] = g.ps; p.field = [{ card: { ...F(1), uid: 'r' }, lock: null }]; o.field = [{ card: { ...F(3, { fx: 'guard' }), uid: 'w' }, lock: null }];
+  p.hand = Array.from({ length: 12 }, (_, i) => ({ ...m3(), uid: 'h' + i }));
+  const shot = () => { tp(g, 'hand', p.hand[0].uid); while (g.pending && g.pending.kind === 'cost') { g.pending.sel = p.hand.slice(1, 1 + g.pending.need).map(c => c.uid); cp(g); } };
+  const n = o.deck.length;
+  shot(); assert.equal(g.pending.kind, 'block'); useBlock(g, true);
+  assert.equal(o.deck.length, n); assert.equal(avail(o)[0][3] || 0, 0); // 防いだ。止まっている間は青も出ない
+  shot(); assert.equal(g.pending, null); assert.equal(o.deck.length, n - 3); // 2回目は防げない
+  end(g); assert.equal(o.field[0].lock, null); assert.equal(avail(o)[0][3], 1); // 自分のターンには戻っている
+  assert.equal(cCost(F(3, { fx: 'guard' })), 1);
+});

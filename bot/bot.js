@@ -2,7 +2,7 @@
 // 方針：山札を減らす効果（勝ち筋）を優先し、払えるコストの範囲で一番得なテキストの組み合わせを撃つ。
 // ドローはターン開始時に自動で行われる。
 import { cCost, costOf, fieldColors, trigPayOf, isRefl } from '../engine/rules.js';
-import { me, opp, avail, fxOn, fireIdx, trigIdx, costP, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger, useReflect, reflIdx, reflCost } from '../engine/game.js';
+import { me, opp, avail, fxOn, fireIdx, trigIdx, costP, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger, useReflect, useBlock, reflIdx, reflCost } from '../engine/game.js';
 
 // テキスト1つの価値
 export function textVal(t, p, o) {
@@ -44,7 +44,7 @@ export function planCard(p, o, c, z, free = false) {
 // 手放しても惜しくない順の目安（小さいほど手放してよい）
 export function keepVal(p, c) {
   if (c.type === 'field') {
-    if (c.fx && !fxOn(p, c.fx, c.color)) return c.fx === 'abil' ? 4.5 : 3.5; // まだ働いていない効果は惜しい
+    if (c.fx && !fxOn(p, c.fx, c.color)) return c.fx === 'abil' || c.fx === 'guard' ? 4.5 : 3.5; // まだ働いていない効果は惜しい
     const [cnt] = avail(p), ks = fieldColors(c);
     if (ks.length > 1) return 2 + ks.length; // 複数色の場は手放したくない
     return cnt[c.color] >= 2 ? 0.5 : cnt[c.color] === 1 ? 1.5 : 3;
@@ -93,7 +93,7 @@ function pickTargets(g, pd) {
   if (pd.act === 'lock') {
     const [cnt] = avail(P);
     // 複数色の場、能力の場、または唯一の色の供給源を止めたい
-    const rank = f => f.lock ? 9 : Math.min(...fieldColors(f.card).map(k => cnt[k])) - fieldColors(f.card).length - (f.card.fx === 'abil' ? 2 : 0);
+    const rank = f => f.lock ? 9 : Math.min(...fieldColors(f.card).map(k => cnt[k])) - fieldColors(f.card).length - (f.card.fx === 'abil' || f.card.fx === 'guard' ? 2 : 0);
     return P.field.filter(f => !f.card.resist).sort((a, b) => rank(a) - rank(b)).slice(0, pd.need).map(f => f.card.uid);
   }
   const own = pd.who === pi; // 自分の手札から選ぶなら要らないもの、相手の墓地から選ぶなら要るもの
@@ -101,6 +101,13 @@ function pickTargets(g, pd) {
 }
 
 /** botが1手だけ進める。対戦が終わるまで繰り返し呼ぶ。 */
+// 防ぐ値打ち：受けたら減る枚数。負けるなら必ず防ぐ
+function blockWorth(g, pd) {
+  const p = g.ps[pd.who], on = g.res[g.res.length - 1].only.map(i => pd.card.texts[i]), n = t => t.n || 1;
+  const deck = on.filter(t => ['mill', 'bexile', 'force'].includes(t.v)).reduce((a, t) => a + n(t), 0);
+  if (deck >= p.deck.length) return 99;
+  return deck + on.filter(t => ['hexile', 'hdisc'].includes(t.v)).reduce((a, t) => a + Math.min(n(t), p.hand.length), 0) + on.filter(t => t.v === 'gexile' || t.v === 'lock').length;
+}
 export function botStep(g) {
   if (g.winner != null) return;
   const pd = g.pending;
@@ -110,6 +117,7 @@ export function botStep(g) {
       if (pl) { g.botPlan = { uid: pd.uid, S: pl.S }; return useTrigger(g, true); }
       return useTrigger(g, false);
     }
+    if (pd.kind === 'block') return useBlock(g, blockWorth(g, pd) >= 2);
     if (pd.kind === 'reflect') {
       const b = decideReflect(g, pd);
       if (b) g.botPlan = { uid: pd.uid, S: [b.i] };
@@ -131,7 +139,7 @@ export function botStep(g) {
     const wants = c => {
       const rest = p.hand.length - (z === 'hand' ? 1 : 0) - cCost(c);
       if (c.fx === 'abil' && c.color === 3 && p.deck.length < 6) return false; // 山札が少ないときに引く枚数を増やさない
-      return cCost(c) === 0 || rest >= 2 || (c.fx && !fxOn(p, c.fx, c.color) && rest >= (c.fx === 'abil' ? 0 : 1));
+      return cCost(c) === 0 || rest >= 2 || (c.fx && !fxOn(p, c.fx, c.color) && rest >= (c.fx === 'disc' ? 1 : 0));
     };
     const f = p[z].find(c => c.type === 'field' && wants(c));
     if (f) return tryPlay(g, z, f.uid);

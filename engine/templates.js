@@ -7,8 +7,8 @@ const control = [F(2, { fx: 'abil' }), A('', T('force', 2)), F(3, { adds: [2] })
 const attrition = [F(1, { fx: 'abil' }), AT('', T('bexile', 4)), A('', T('mill', 2)), A('', R(T('mill', 2))), A('', T('mill')), A('', R(T('bexile', 2))), F(2), A('', T('hdisc')), A('', T('hdisc')), A('', T('mill', 2)), A('', T('hdisc', 4)), A('', T('bexile', 2)), A('', T('bexile', 2)), A('', T('hdisc')), A('', R(T('gexile', 2))), A('', T('bexile', 4), T('bexile', 4)), AT('', T('bexile', 4)), A('', T('gexile', 2)), A('', T('mill', 2)), A('', T('mill', 2))];
 const mono = [A('', T('mill', 2)), A('', T('mill', 2)), F(1, { fx: 'abil' }), F(1, { fx: 'abil' }), A('', T('mill', 2)), A('', T('mill', 2)), A('', T('mill', 2)), F(1, { fx: 'abil' }), A('', T('mill', 2)), F(1, { fx: 'disc' }), A('', T('mill')), A('', R(T('mill', 3))), AT('', T('mill', 2)), A('', T('mill')), AT('', T('mill', 2)), F(1, { fx: 'disc' }), A('', T('mill')), F(1), A('', R(T('mill', 4))), A('', T('mill'))];
 
-// カウンター（青＋金）：「引く」で手札を溜めて構え、相手の番に「誘発」と「反射」で撃ち返す。使った反射は「拾う」で手札に戻す
-const trigger = [F(4, { adds: [3] }), A('', T('refl')), A('', T('refl')), A('', T('draw', 3)), A('', T('draw', 2)), A('', T('refl')), A('', T('back', 3)), F(3), AT('', T('back', 2)), A('', T('refl')), AT('', T('back', 2)), AT('', T('back', 4)), AT('', T('force', 4)), A('', T('force', 2)), AT('', T('back', 2)), AT('', T('back', 4)), A('', T('force', 2)), A('', T('force', 3)), A('', T('draw', 2)), A('', R(T('force', 2)))];
+// カウンター（青＋金）：相手の攻撃を「守り」の場で防ぎながら手札を溜め、相手の番に「誘発」と「反射」で撃ち返す
+const trigger = [F(4, { adds: [3] }), F(3, { fx: 'guard' }), F(3, { fx: 'guard' }), A('', T('back', 3)), A('', T('draw', 2)), A('', T('refl')), F(3, { fx: 'guard' }), A('', T('refl')), AT('', T('back', 2)), A('', T('refl')), AT('', T('back', 2)), A('', T('refl')), AT('', T('force', 4)), A('', T('force', 2)), AT('', T('back', 2)), AT('', T('back', 4)), A('', T('force', 2)), A('', T('force', 3)), A('', T('draw', 2)), A('', R(T('force', 2)))];
 
 // 反射（青＋金）：「引く」で手札を溜めて構え、相手の攻撃を「反射」で跳ね返しながら、「引かせる」で削る。使った反射は「拾う」で手札に戻す
 const reflect = [A('', T('back')), A('', T('refl')), A('', T('refl')), A('', T('refl')), A('', T('back')), A('', T('back', 2)), A('', T('back', 2)), A('', T('back')), F(4, { adds: [3] }), A('', T('back', 3)), A('', T('refl')), A('', T('refl')), A('', T('refl')), A('', T('force', 2)), A('', T('back')), AT('', T('back', 4)), A('', T('back')), A('', T('draw', 4)), A('', T('force', 2), T('back', 3)), A('', T('refl'))];
@@ -22,7 +22,7 @@ export const TEMPLATES = [
   { id: 't-control', name: 'コントロール（紫＋青）', line: '相手にたくさん引かせて山札を減らし、増えた手札は除外させる', av: 'fedora', face: 18, first: true, cards: control },
   { id: 't-attrition', name: '消耗戦（赤＋紫）', line: '山札を上と下の両方から減らし、相手の手札も奪って動けなくする', av: 'skull', face: 10, cards: attrition },
   { id: 't-mono', name: '単色削り（赤）', line: '赤だけを使い、迷わず毎ターン山札を削る', av: 'rose', face: 11, cards: mono },
-  { id: 't-trigger', name: 'カウンター（青＋金）', line: '手札をためて構え、相手の番に「誘発」と「反射」で撃ち返す', av: 'cobra', face: 12, first: true, cards: trigger },
+  { id: 't-trigger', name: 'カウンター（青＋金）', line: '相手の攻撃を場で防ぎ、相手の番に「誘発」と「反射」で撃ち返す', av: 'cobra', face: 12, first: true, cards: trigger },
   { id: 't-refl', name: '反射（青＋金）', line: '手札をためて構え、相手の攻撃を跳ね返しながら山札を引かせる', av: 'knight', face: 1, cards: reflect },
   { id: 't-blue', name: '単色押し付け（青）', line: '使ったカードを拾い直しながら、毎ターン相手に山札を引かせて削り切る', av: 'owl', face: 6, cards: blue },
 ];

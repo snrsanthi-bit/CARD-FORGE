@@ -24,7 +24,7 @@ export const keyIndex = d => { const i = d.cards.findIndex(c => c.key); return i
 
 function cardToStr(c) {
   let s;
-  if (c.type === 'field') s = 'F' + [c.color, ...(c.adds || [])].join('') + (c.resist ? 'r' : '') + (c.fx === 'disc' ? 'd' : c.fx === 'abil' ? 'a' : '');
+  if (c.type === 'field') s = 'F' + [c.color, ...(c.adds || [])].join('') + (c.resist ? 'r' : '') + (c.fx === 'disc' ? 'd' : c.fx === 'abil' ? 'a' : c.fx === 'guard' ? 'g' : '');
   else s = 'A' + (c.texts || []).map(t => {
     const V = VERBS[t.v];
     return V2C[t.v] + (V.count ? Math.min(4, Math.max(1, t.n || 1)) : '') + (V.sel && t.sel === 'any' ? 'a' : '') + (V.period && t.period === 'long' ? 'L' : '') + (t.trig ? 'T' : t.ret ? 'R' : '');
@@ -37,10 +37,10 @@ function strToCard(s) {
   const k = s.indexOf('~'), name = k >= 0 ? s.slice(k + 1) : '', body = k >= 0 ? s.slice(0, k) : s;
   let c;
   if (body[0] === 'F') {
-    const m = body.slice(1).match(/^(\d+)(r?)([da]?)$/);
+    const m = body.slice(1).match(/^(\d+)(r?)([dag]?)$/);
     if (!m) throw new Error('場のカードの形式が不正です');
     const ks = [...m[1]].map(Number);
-    c = { type: 'field', color: ks[0], adds: ks.slice(1), resist: !!m[2], fx: { d: 'disc', a: 'abil' }[m[3]], texts: [] };
+    c = { type: 'field', color: ks[0], adds: ks.slice(1), resist: !!m[2], fx: { d: 'disc', a: 'abil', g: 'guard' }[m[3]], texts: [] };
   } else if (body[0] === 'A') {
     let rest = body.slice(1);
     // 旧形式：先頭の t ＝カード全体に誘発（全テキストに誘発が付いたものとして読む）
