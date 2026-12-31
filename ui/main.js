@@ -289,9 +289,13 @@ function tutAfterRender() {
     if (r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) { if (Math.max(r.width, r.height) < 300) el.scrollIntoView({ block: 'center' }); } // 押す場所がスクロールの外なら、見える所まで動かす
   }
   tutSpot(el ? [el, ...(st.also && !S.zoom ? [st.also()].filter(Boolean) : [])] : []);
-  // 説明は、光らせている場所と反対側に出す（重ならないように）
+  // 説明の場所はいつも同じ（PCは右下、スマホ横は左下）。押す場所に重なるときだけ上へ動かす。スマホ縦は幅がいっぱいなので、押す場所が下半分なら上に出す
   const coach = document.querySelector('.coach');
-  if (coach) { const r = el && el.getBoundingClientRect(); coach.classList.toggle('left', !!(r && r.left + r.width / 2 > innerWidth / 2)); coach.classList.toggle('up', !!(small() && r && !document.querySelector('.modal') && r.top + r.height / 2 > innerHeight / 2)); }
+  if (coach) {
+    const r = el && el.getBoundingClientRect(), c = coach.getBoundingClientRect(), low = !!r && r.top + r.height / 2 > innerHeight / 2;
+    const hit = !!r && Math.max(r.width, r.height) < 300 && r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < c.bottom;
+    coach.classList.toggle('up', low && !document.querySelector('.modal') && (small() || hit));
+  }
 }
 
 // PCのヘッダーの「A A ▾」（スマホは☰の中）。開いている間は S.menu が 'font'

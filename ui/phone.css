@@ -123,14 +123,14 @@ body:not(.inplay) header{display:flex}body:not(.inplay) nav{flex:1}body:not(.inp
 .modal:has(.rules) .modalfoot{bottom:-16px;margin:0 -16px -16px;padding:10px 16px}.rules{columns:1}
 .modal>.cards{height:178px}.modal>.cards .card{flex-basis:124px;max-height:none}.modal>.cards .effects{max-height:calc(92px*var(--fs));font-size:calc(11px*var(--fs))}
 .zoom .preview .card{height:min(290px,56dvh)}
-.coach{left:8px;right:8px;bottom:8px;width:auto;padding:8px 12px}.coach.left{left:8px;right:8px}
+.coach{left:8px;right:8px;bottom:8px;width:auto;padding:8px 12px}
 .coach.up{bottom:auto;top:48px}.coach p{font-size:calc(12.5px*var(--fs));line-height:1.5;margin-bottom:6px}.coach h3{font-size:calc(15px*var(--fs));margin:2px 0 3px}.coachhead button{min-height:32px;white-space:nowrap;flex:none}
-#root:has(.coach) .modalback{place-items:start center}
+#root:has(.coach) .modalback{place-items:start center;padding-right:10px}
 /* 縦：確認画面を説明の上に収め、押すボタンはいつも見えるようにする（--coach は説明の高さ） */
 body:not(.land) #root:has(.coach) .modal{max-height:calc(100dvh - var(--coach,190px) - 28px)}
 body:not(.land) #root:has(.coach) .modal>.modalfoot{position:sticky;bottom:-16px;margin:8px -16px -16px;padding:8px 16px;background:var(--p);z-index:3}
-.land .coach,.land .coach.left,.land .coach.up{left:8px;right:auto;top:auto;bottom:8px;width:min(330px,42%)}
-.land:not(.inplay) .coach,.land:not(.inplay) .coach.left{left:auto;right:8px}.land:not(.inplay) #root:has(.coach) .builder{padding-right:calc(min(330px,42%) + 14px)}
+.land .coach,.land .coach.up{left:8px;right:auto;top:auto;bottom:8px;width:min(330px,42%)}
+.land:not(.inplay) #root:has(.coach) .builder{padding-left:calc(min(330px,42%) + 14px)}
 .land .modal{padding:12px 14px}.land .modal h2{font-size:calc(16px*var(--fs));margin-bottom:8px}.land .modal>.cards{height:150px}
 .land .modal>.modalfoot{position:sticky;bottom:-12px;margin:8px -14px -12px;padding:8px 14px;background:var(--p);z-index:3}
 .land #root:has(.coach) .modalback{place-items:center end}.land #root:has(.coach) .modal{width:min(440px,54%)}

@@ -88,7 +88,7 @@ export const STEPS = [
     enter: ({ S, lib }) => { S.tut.n = lib.mine.length; },
     done: ({ S, lib }) => lib.mine.length > S.tut.n && S.edit.startsWith('m-') },
   { part: 2, title: 'カードを変える', view: 'edit',
-    text: '一覧から<b>攻撃カード</b>を選び、<b>動詞</b>や<b>枚数</b>を変えてみましょう。<b>名前とコスト</b>が自動で変わります。強くするほどコストが上がります。テキストには<b>「誘発」か「戻す」</b>のどちらかを、場のカードには<b>「軽減」か「能力」</b>のどちらかを付けられます。',
+    text: '一覧から<b>攻撃カード</b>を選び、<b>動詞</b>や<b>枚数</b>を変えてみましょう。<b>名前とコスト</b>が自動で変わります。強くするほどコストが上がります。テキストには<b>「誘発」か「戻す」</b>のどちらかを、場のカードには<b>「能力」</b>などの効果を1つ付けられます。',
     target: () => document.querySelector('.pane[data-p=edit]') || document.querySelector('.slots'), // スマホは一覧と編集が別の画面
     also: () => document.querySelector('.pane[data-p=edit]') && document.querySelector('.slots')?.closest('.pane'), // PCは、選ぶ一覧も一緒に明るく残す
     enter: ({ S, edDeck }) => { S.page = 'list'; S.tut.snap = JSON.stringify(edDeck().cards); },
