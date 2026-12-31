@@ -5,7 +5,7 @@
 //   相手の手札と山札は見えないので、相手の見えたカード（墓地・除外・場）から、ありえそうな中身を作って試す。
 // 「つよい」「最強」（nav.js）も、誘発を使うかどうかはここで決める。「最強」だけは相手の手札・山札も見える。
 // コストの払い方や対象の選び方など細かい判断は、bot.js と同じ考え方を使う。
-import { actor, me, opp, fireIdx, trigIdx, nowCost, canPay, canTrigger, tryPlay, endTurn, useTrigger, hooks } from '../engine/game.js';
+import { actor, me, opp, fireIdx, trigIdx, nowCost, canPay, canTrigger, tryPlay, endTurn, useTrigger, useBlock, hooks } from '../engine/game.js';
 import { botStep } from './bot.js';
 import { TEMPLATES } from '../engine/templates.js';
 
@@ -35,6 +35,7 @@ function candidates(g) {
     if (!fi.length) out.push({ kind: 'trigY', S: [] });
     return out;
   }
+  if (pd && pd.kind === 'block') return [{ kind: 'blockN' }, { kind: 'blockY' }];
   const out = [{ kind: 'end' }], seen = new Set();
   for (const z of ['hand', 'grave']) for (const c of P[z]) {
     if (!canPay(P, c, z)) continue;
@@ -54,6 +55,7 @@ function candidates(g) {
 
 function apply(g, a) {
   if (a.kind === 'end') return endTurn(g);
+  if (a.kind === 'blockN' || a.kind === 'blockY') return useBlock(g, a.kind === 'blockY');
   if (a.kind === 'trigN') return useTrigger(g, false);
   if (a.kind === 'trigY') { g.botPlan = { uid: g.pending.uid, S: a.S }; return useTrigger(g, true); }
   g.botPlan = { uid: a.uid, S: a.S || [] };
@@ -94,7 +96,7 @@ export function smartStep(g, level = 'normal') {
   const L = LEVELS[level];
   if (!L || !L.samples || g.winner != null) return botStep(g);
   const pd = g.pending;
-  if (pd && pd.kind !== 'trigger') return botStep(g); // 細かい選択は bot.js と同じ
+  if (pd && pd.kind !== 'trigger' && pd.kind !== 'block') return botStep(g); // 細かい選択は bot.js と同じ
   if (!pd && (g.botActs || 0) > 40) return endTurn(g);
   const who = actor(g), cs = candidates(g);
   if (cs.length === 1) return apply(g, cs[0]);

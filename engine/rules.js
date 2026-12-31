@@ -40,10 +40,10 @@ export const VERBS = {
 // 場のカードに付けられる効果（fx）。付けられるのは1つだけ。付けなければノーマル（色を出すだけ）
 //   軽減（disc）：基本の色を使う攻撃カードのコストが-1／能力（abil）：自分のターン開始時に、基本の色ごとの効果
 //   同じ色の同じ効果は重ならない。止められている場は、色も効果も働かない。色を足しても、効果は基本の色のものだけ
-export const FIELD_FX = { disc: '軽減', abil: '能力' };
+export const FIELD_FX = { disc: '軽減', abil: '能力', guard: '守り' };
 // その色の場に付けられる効果。青に軽減はない（「引く」が安くなると手札が増え続け、先攻1ターン目に勝ててしまう。除外の枚数で条件を付けても止まらなかった）
 // ♦の能力はまだ決めていないので、軽減だけ
-export const fxFor = k => ({ 3: ['abil'], 4: ['disc'] })[k] || ['disc', 'abil'];
+export const fxFor = k => ({ 3: ['abil', 'guard'], 4: ['disc'] })[k] || ['disc', 'abil'];
 export const ABIL = {
   1: '相手の山札の上から1枚を墓地へ',
   2: '相手の墓地の一番古い1枚を除外（墓地が空なら、山札の下から1枚を除外）',
@@ -51,7 +51,7 @@ export const ABIL = {
 };
 // 盤面の小さいカードに書く短い文（詳しい文は fxText）
 export const ABIL_SHORT = { 1: '毎ターン山札を1枚削る', 2: '毎ターン墓地か山札の下を除外', 3: '毎ターン1枚多く引く' };
-export const fxText = c => c.fx === 'disc' ? `${CJ[c.color]}を使うカードが${cfg.fieldDisc}安い` : c.fx === 'abil' ? `自分のターン開始時、${ABIL[c.color]}` : '';
+export const fxText = c => c.fx === 'disc' ? `${CJ[c.color]}を使うカードが${cfg.fieldDisc}安い` : c.fx === 'abil' ? `自分のターン開始時、${ABIL[c.color]}` : c.fx === 'guard' ? '相手のターンに、相手の攻撃カード1枚を防げる。防いだ場は、次の自分のターン開始まで止まる' : '';
 
 // テキストに付けるキーワード。1つのテキストに付けられるのは「誘発」か「戻す」のどちらか片方だけ
 //   誘発（trig）：相手のターン中に相手の効果で山札から離れたとき、手札を払って使える（枚数が trigBig 未満なら trigPay 枚、以上なら trigPayBig 枚）。発動するのは誘発テキスト1つ
