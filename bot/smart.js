@@ -1,23 +1,24 @@
-// 先読みするbot（難易度「つよい」「最強」）。
+// 先読みするbot（難易度「ふつう」）。
 // 自分の番の「何を使うか／ターンエンドか」と、誘発の「使うか（どのテキストで）」の場面で、
-// 候補の手をひとつずつ試し、その後を「ふつう」のbotどうしで最後まで対戦させて、一番勝てる手を選ぶ（モンテカルロ法）。
-//   つよい：自分の山札は知っている（自分で組んだデッキなので並び順も分かる）。
-//           相手の手札と山札は見えないので、相手の見えたカード（墓地・除外・場）から、ありえそうな中身を作って試す
-//   最強  ：相手の手札・山札の並びも含めて、全部見えている状態で試す
-// コストの払い方や対象の選び方など細かい判断は、「ふつう」と同じ考え方を使う。
+// 候補の手をひとつずつ試し、その後を bot.js の単純なbotどうしで最後まで対戦させて、一番勝てる手を選ぶ（モンテカルロ法）。
+//   自分の山札は知っている（自分で組んだデッキなので並び順も分かる）。
+//   相手の手札と山札は見えないので、相手の見えたカード（墓地・除外・場）から、ありえそうな中身を作って試す。
+// 「つよい」「最強」（nav.js）も、誘発を使うかどうかはここで決める。「最強」だけは相手の手札・山札も見える。
+// コストの払い方や対象の選び方など細かい判断は、bot.js と同じ考え方を使う。
 import { actor, me, opp, fireIdx, trigIdx, nowCost, canPay, canTrigger, tryPlay, endTurn, useTrigger, hooks } from '../engine/game.js';
 import { botStep } from './bot.js';
 import { TEMPLATES } from '../engine/templates.js';
 
 export const LEVELS = {
-  normal: { name: 'ふつう' },
-  hard: { name: 'つよい', samples: 30, hidden: true, horizon: 40 },
+  easy: { name: 'やさしい' }, // route.js
+  normal: { name: 'ふつう', samples: 30, hidden: true, horizon: 40 },
+  hard: { name: 'つよい', samples: 30, hidden: true, horizon: 40, thrift: true }, // 自分の番は nav.js
   list: { name: '（実験）中身だけ知っている', samples: 30, hidden: 'list', horizon: 40 },
-  max: { name: '最強', samples: 12, hidden: false, horizon: 60 },
+  max: { name: '最強', samples: 30, hidden: false, horizon: 40, thrift: true }, // 自分の番は nav.js
 };
 
 // シード付き乱数（試しの対戦ごとに変える）
-function rngOf(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+export function rngOf(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
 const clone = g => { const r = g.rng; g.rng = null; const log = g.log; g.log = []; const c = JSON.parse(JSON.stringify(g)); g.rng = r; g.log = log; return c; };
 const key = c => JSON.stringify([c.type, c.color, c.adds, c.resist, c.fx, c.texts]);
 let uc = 1;
@@ -64,7 +65,7 @@ function apply(g, a) {
 }
 
 // 「つよい」用：相手の見えないカード（手札・山札）を、見えたカードから作り直す
-function determinize(s, who, rng, mode) {
+export function determinize(s, who, rng, mode) {
   const o = s.ps[1 - who];
   if (mode === 'list') { // 中身は知っているが、並びと手札は分からない：見えない分を混ぜ直す
     const all = [...o.hand, ...o.deck];
@@ -78,7 +79,7 @@ function determinize(s, who, rng, mode) {
   o.deck = o.deck.map(pick);
 }
 
-// 最後まで（または一定ターンまで）「ふつう」どうしで対戦させ、who から見た評価を返す
+// 最後まで（または一定ターンまで）単純なbotどうしで対戦させ、who から見た評価を返す
 function playout(s, who, horizon) {
   const until = s.turn + horizon; let guard = 0;
   while (s.winner == null && s.turn <= until && guard++ < 4000) botStep(s);
@@ -88,12 +89,12 @@ function playout(s, who, horizon) {
   return 0.5 + Math.max(-0.4, Math.min(0.4, (me_.deck.length - op.deck.length) / 40));
 }
 
-/** 先読みbotの1手。level は 'hard' か 'max' */
-export function smartStep(g, level = 'hard') {
+/** 先読みbotの1手。level は LEVELS の名前 */
+export function smartStep(g, level = 'normal') {
   const L = LEVELS[level];
   if (!L || !L.samples || g.winner != null) return botStep(g);
   const pd = g.pending;
-  if (pd && pd.kind !== 'trigger') return botStep(g); // 細かい選択は「ふつう」と同じ
+  if (pd && pd.kind !== 'trigger') return botStep(g); // 細かい選択は bot.js と同じ
   if (!pd && (g.botActs || 0) > 40) return endTurn(g);
   const who = actor(g), cs = candidates(g);
   if (cs.length === 1) return apply(g, cs[0]);
@@ -110,7 +111,7 @@ export function smartStep(g, level = 'hard') {
     for (const a of cs) {
       let sum = 0;
       for (const sd of seeds) {
-        const s = clone(g); s.rng = rngOf(sd);
+        const s = clone(g); s.rng = rngOf(sd); if (L.thrift) for (const p of s.ps) p.thrift = true; // 続きは墓地から優先して使う
         if (L.hidden) determinize(s, who, rngOf(sd + 1), L.hidden);
         apply(s, a);
         sum += playout(s, who, L.horizon);
