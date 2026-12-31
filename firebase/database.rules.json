@@ -1,0 +1,22 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$room": {
+        ".read": "$room.length === 8 && $room.matches(/^[a-z0-9]+$/)",
+        ".write": "$room.length === 8 && $room.matches(/^[a-z0-9]+$/) && !newData.exists()",
+        "$way": {
+          ".validate": "$way === 'in' || $way === 'out'",
+          "$id": {
+            ".write": "$room.length === 8 && $room.matches(/^[a-z0-9]+$/) && $id.length === 8 && !newData.exists()",
+            "$key": {
+              ".write": "$room.length === 8 && $room.matches(/^[a-z0-9]+$/) && $id.length === 8",
+              ".validate": "($key === 'p' && newData.val() === now) || ($key.length === 7 && $key.matches(/^m[0-9]+$/) && newData.isString() && newData.val().length <= 50000)"
+            }
+          }
+        }
+      }
+    }
+  }
+}
