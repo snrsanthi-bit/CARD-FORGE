@@ -35,7 +35,7 @@ export function planCard(p, o, c, z, free = false) {
     const mv = S.filter(i => c.texts[i].ret).reduce((a, i) => a + Math.min(c.texts[i].n || 1, lim[c.texts[i].v] || 0), 0);
     if (mv) v += Math.min(mv, p.exile.length) * 2.5;
     if (S.reduce((a, i) => a + deckDmg(c.texts[i], o), 0) >= o.deck.length) v += 100; // とどめ
-    const score = v - cost * 1.5 - (z === 'hand' ? 0.8 : 0);
+    const score = v - cost * 1.5 - (z === 'hand' ? (p.thrift ? 3 : 0.8) : 0);
     if (!best || score > best.score) best = { S, score, cost };
   }
   return best;

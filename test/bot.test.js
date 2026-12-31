@@ -39,26 +39,60 @@ test('待っても変わらないなら、安いうちに誘発する', () => {
 });
 
 test('先読みbot（つよい・最強）で最後まで対戦でき、1手が重すぎない', async () => {
-  const { smartStep } = await import('../bot/smart.js');
+  const { levelStep } = await import('../bot/levels.js');
   const { createGame, actor } = await import('../engine/game.js');
   const { TEMPLATES } = await import('../engine/templates.js');
-  for (const lv of ['hard', 'max']) {
+  for (const lv of ['normal', 'hard', 'max']) {
     const g = createGame([{ deckName: 'A', cards: TEMPLATES[0].cards, ctl: 'bot' }, { deckName: 'B', cards: TEMPLATES[3].cards, ctl: 'bot' }], { first: 0, rng: () => 0.3 });
     let guard = 0, slow = 0;
-    while (g.winner == null && guard++ < 3000) { const t = Date.now(); actor(g) === 0 ? smartStep(g, lv) : botStep(g); slow = Math.max(slow, Date.now() - t); }
+    while (g.winner == null && guard++ < 3000) { const t = Date.now(); actor(g) === 0 ? levelStep(g, lv) : botStep(g); slow = Math.max(slow, Date.now() - t); }
     assert.notEqual(g.winner, null);
     assert.ok(slow < 2000, `${lv} の1手が ${slow}ms`);
   }
 });
 
-test('誘発で使えば勝てるなら、BOTは必ず使う（ふつう・つよい・最強）', async () => {
-  const { smartStep } = await import('../bot/smart.js');
-  for (const lv of ['normal', 'hard', 'max']) {
+test('誘発で使えば勝てるなら、BOTは必ず使う（すべての強さ）', async () => {
+  const { levelStep, CHOICES } = await import('../bot/levels.js');
+  for (const lv of CHOICES) {
     const g = forced({ ...AT('とどめ', T('mill', 2)), uid: 'w1' }, [F(1)], [F(1), F(3), ...[1, 2, 3].map(() => A('', T('mill')))]);
     g.ps[0].deck = g.ps[0].deck.slice(0, 1); // 相手（P1）の山札は残り1枚
     assert.equal(g.pending.kind, 'trigger');
-    lv === 'normal' ? botStep(g) : smartStep(g, lv);
-    for (let k = 0; k < 5 && g.pending; k++) lv === 'normal' ? botStep(g) : smartStep(g, lv); // 誘発のコストを払う
+    levelStep(g, lv);
+    for (let k = 0; k < 5 && g.pending; k++) levelStep(g, lv); // 誘発のコストを払う
     assert.equal(g.winner, 1, lv);
   }
+});
+
+test('「やさしい」：相手の番に先のルートを組んでおき、形が変わらなければその通りに、変わっていれば組み直して最後まで戦える', async () => {
+  const { routeStep, ponder } = await import('../bot/route.js');
+  const { createGame, actor, endTurn } = await import('../engine/game.js');
+  const { TEMPLATES } = await import('../engine/templates.js');
+  const start = (a, b) => createGame([{ deckName: 'A', cards: TEMPLATES[a].cards, ctl: 'bot' }, { deckName: 'B', cards: TEMPLATES[b].cards, ctl: 'bot' }], { first: 0, rng: () => 0.3 });
+  const strip = g => JSON.stringify({ ...g, route: null });
+  // 考えても対戦の状態は変わらない。相手が何もしなければ、組んだ手順をそのまま使う
+  const g = start(0, 3), before = strip(g), step = ponder(g, 1);
+  let n = 0; while (!step() && n++ < 500);
+  assert.equal(strip(g), before);
+  const plan = g.route[1].rest[0].q.map(m => m.u);
+  endTurn(g); const used = [];
+  for (let k = 0; k < 40 && g.cur === 1; k++) { const free = !g.pending && !g.res, q = g.route[1].t === g.turn ? g.route[1].q : g.route[1].rest[0].q; if (free && q[0]) used.push(q[0].u); routeStep(g); }
+  assert.deepEqual(used, plan);
+  // ルートBOTどうしで決着まで
+  for (const [a, b] of [[5, 0], [4, 1], [2, 3]]) {
+    const m = start(a, b); let k = 0, slow = 0, t = 0;
+    while (m.winner == null && k++ < 3000) { if (m.turn !== t) { t = m.turn; const s = ponder(m, 1 - m.cur); let c = 0; while (!s() && c++ < 500); } const at = Date.now(); routeStep(m); slow = Math.max(slow, Date.now() - at); }
+    assert.notEqual(m.winner, null); assert.ok(slow < 1000, `1手が ${slow}ms`);
+  }
+});
+
+test('「つよい」：ルートを少しずつ選べて、考えても対戦の状態は変わらない。選んだ後は待たずに打てる', async () => {
+  const { plan, navStep } = await import('../bot/nav.js');
+  const { createGame } = await import('../engine/game.js');
+  const { TEMPLATES } = await import('../engine/templates.js');
+  const g = createGame([{ deckName: 'A', cards: TEMPLATES[0].cards, ctl: 'bot' }, { deckName: 'B', cards: TEMPLATES[3].cards, ctl: 'bot' }], { first: 0, rng: () => 0.3 });
+  const strip = x => JSON.stringify({ ...x, nav: null }), before = strip({ ...g, nav: null });
+  const step = plan(g, 'hard'); let n = 0; while (!step() && n++ < 5000);
+  assert.ok(n > 5); assert.equal(strip(g), before);
+  assert.equal(plan(g, 'hard')(), true); // もう選んである
+  const q = g.nav.q.length; navStep(g, 'hard'); assert.ok(q === 0 ? g.cur === 1 : g.nav.q.length === q - 1);
 });

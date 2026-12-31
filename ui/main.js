@@ -2,8 +2,9 @@
 import { COL, CJ, HEX, TRIGGER_HEX, COLORS, fieldColors, VERBS, cfg, tReq, tUp, tCost, cCost, autoName, sync, T, F, A, deckProblem, DECK_SIZE, normalizeCard, canRet, trigPayOf, isRefl, fxFor, FIELD_FX, ABIL, ABIL_SHORT, fxText } from '../engine/rules.js';
 import { TEMPLATES } from '../engine/templates.js';
 import { hooks, createGame, me, opp, avail, ok, nowCost, canPay, endTurn, tryPlay, chooseTexts, confirmPick, cancelPending, pendingItems, actor, useTrigger, trigIdx, useReflect, reflIdx, reflCost } from '../engine/game.js';
-import { botStep } from '../bot/bot.js';
-import { smartStep, LEVELS } from '../bot/smart.js';
+import { CHOICES, levelName, levelStep } from '../bot/levels.js';
+import { ponder } from '../bot/route.js';
+import { plan } from '../bot/nav.js';
 import { simulate } from '../sim/simulate.js';
 import { encodeDeck, decodeDeck, keyIndex, cleanLine, cleanAv, LINE_MAX } from '../engine/deckcode.js';
 import { STEPS, PART_NAMES, TUT_P1, TUT_P2, TUT_EXTRA, tutorialBot } from './tutorial.js';
@@ -25,9 +26,8 @@ let lib = { mine: [
   { id: 'm-1', name: 'マイデッキ1', cards: withKey(TEMPLATES[0]), line: TEMPLATES[0].line, av: TEMPLATES[0].av },
   { id: 'm-2', name: 'マイデッキ2', cards: withKey(TEMPLATES[1]), line: TEMPLATES[1].line, av: TEMPLATES[1].av },
 ] };
-let setup = { p: [{ deck: 'm-1', ctl: 'human', lvl: 'hard' }, { deck: 't-control', ctl: 'bot', lvl: 'hard' }], speed: 700, first: null };
-const BOT_LVLS = ['normal', 'hard', 'max'];
-const lvlOf = st => BOT_LVLS.includes(st && st.lvl) ? st.lvl : 'hard';
+let setup = { p: [{ deck: 'm-1', ctl: 'human', lvl: 'normal' }, { deck: 't-control', ctl: 'bot', lvl: 'normal' }], speed: 700, first: null };
+const lvlOf = st => CHOICES.includes(st && st.lvl) ? st.lvl : 'normal';
 let S = { view: 'decks', deckView: 'decks', edit: 'm-1', sel: 0, hide: true, log: true, modal: null, msg: '', drag: null, light: false, simRes: null, simN: 100, showBot: false, page: 'list', move: null, menu: false, dock: false };
 const DOCK_KEY = 'cardforge-rules-dock'; // PCのデッキ編集で、ルールを横に開いたままにするか
 try { S.dock = localStorage.getItem(DOCK_KEY) === '1'; } catch (e) {}
@@ -126,8 +126,30 @@ function newGame() {
 // ルール・メニュー・カードの拡大を開いている間は、BOTも待つ（閉じると再開する）
 const reading = () => S.rules || S.menu || S.zoom;
 function schedule() {
+  think();
   if (reading() || !G || G.net || G.winner != null || botTimer || !isBot(actor(G))) return;
-  botTimer = setTimeout(() => { botTimer = null; if (!reading() && G && G.winner == null && isBot(actor(G))) { if (S.tut && G.tutorial && !G.pending) tutorialBot(G); else { const lv = G.ps[actor(G)].lvl || 'normal'; lv === 'normal' ? botStep(G) : smartStep(G, lv); } render(); } }, S.tut && G.tutorial ? 1100 : setup.speed);
+  const act = () => { botTimer = null; if (!reading() && G && G.winner == null && isBot(actor(G))) { if (S.tut && G.tutorial && !G.pending) tutorialBot(G); else levelStep(G, G.ps[actor(G)].lvl || 'normal'); render(); } };
+  botTimer = setTimeout(() => {
+    const lv = G && G.winner == null && isBot(actor(G)) ? G.ps[actor(G)].lvl : null;
+    if (reading() || (S.tut && G.tutorial) || !['hard', 'max'].includes(lv)) return act();
+    // 「つよい」「最強」は考えることが多いので、画面が止まらないように少しずつ考えてから打つ
+    const step = plan(G, lv);
+    const tick = () => { const t = performance.now(); let done; do done = step(); while (!done && performance.now() - t < 12); if (done) act(); else botTimer = setTimeout(tick, 0); };
+    tick();
+  }, S.tut && G.tutorial ? 1100 : setup.speed);
+}
+// 「やさしい」のBOTは、相手の番のあいだに先のルートを組んでおく。操作が引っかからないよう、少しずつ進める
+let thinking = null;
+function think() {
+  if (!G || G.net || G.tutorial || G.winner != null || G.pending || G.res || (thinking && thinking.g === G && thinking.t === G.turn)) return;
+  const i = 1 - G.cur; if (!isBot(i) || G.ps[i].lvl !== 'easy') return;
+  const me = thinking = { g: G, t: G.turn }, step = ponder(G, i);
+  const tick = () => {
+    if (thinking !== me || G !== me.g || G.turn !== me.t || G.winner != null) return; // 番が変わった、対戦が変わった
+    const t = performance.now(); let done; do done = step(); while (!done && performance.now() - t < 8);
+    if (!done) setTimeout(tick, 30);
+  };
+  setTimeout(tick, 50);
 }
 function runSim(n) {
   const decks = setup.p.map(st => { const dk = deckById(st.deck); return { name: dk.name, cards: dk.cards }; });
@@ -299,7 +321,7 @@ function sideH(i){
  const okc=(x,z)=>!S.tut||!G.tutorial||tutCardOk(x,z);
  // スマホでは、使えるカードもそうでないカードも、まず拡大する
  const sc=(x,z,ok)=>small()?{a:'zoom',data:`data-z="${z}" data-u="${x.uid}" data-i="${i}"`}:{a:ok?'play':'',data:`data-z="${z}" data-u="${x.uid}"`};
- const stats=`<div class="stats"><div class="identity"><span class="avatar" aria-hidden="true">${avImg(P.av)}</span><div><b>${G.net?(i?'':'あなた'):small()?(P.ctl==='bot'?'':'P'+(i+1)):`PLAYER ${i+1}`}${G.net?(i?'<span class="botbadge">フレンド</span>':''):P.ctl==='bot'?` <span class="botbadge">BOT・${LEVELS[P.lvl||'normal'].name}</span>`:''}</b><div class="subtitle">${act?(P.ctl==='bot'?(G.net?'◆ 考え中…':'◆ 思考中…'):'◆ 行動中'):G.winner===i?'◆ 勝利':'待機中'}</div><div class="subtitle deckname" title="${esc(P.deckName)}">${esc(P.deckName)}</div></div></div>
+ const stats=`<div class="stats"><div class="identity"><span class="avatar" aria-hidden="true">${avImg(P.av)}</span><div><b>${G.net?(i?'':'あなた'):small()?(P.ctl==='bot'?'':'P'+(i+1)):`PLAYER ${i+1}`}${G.net?(i?'<span class="botbadge">フレンド</span>':''):P.ctl==='bot'?` <span class="botbadge">BOT・${levelName(P.lvl||'normal')}</span>`:''}</b><div class="subtitle">${act?(P.ctl==='bot'?(G.net?'◆ 考え中…':'◆ 思考中…'):'◆ 行動中'):G.winner===i?'◆ 勝利':'待機中'}</div><div class="subtitle deckname" title="${esc(P.deckName)}">${esc(P.deckName)}</div></div></div>
  <div class="life"><div class="deckglyph" aria-hidden="true">♠</div><div><div class="subtitle">山札 / LIFE</div><strong>${P.deck.length}</strong></div></div>
  ${small()?`<div class="handcount">手札<b>${P.hand.length}</b></div>`:''}<div class="subtitle collabel">使用可能な色</div><div class="resources">${COLORS.filter(k=>k<4||c[4]).map(k=>`<span class="resource" title="${COL[k]}">${orbs([k])}<b>${c[k]}</b></span>`).join('')}${r?`<span class="resource" title="万色">${orbs(['R'])}<b>${r}</b></span>`:''}</div></div>`;
  const field=P.field.map(f=>cardH(f.card,{...(small()?sc(f.card,'field'):{}),cls:f.lock?'locked':'',tag:f.lock?`<span class="tag">停止・${f.lock.exp>G.turn?'次ターンまで':'今ターン'}</span>`:''}));
@@ -389,9 +411,9 @@ function commonModalH(){
  if(S.modal==='setup'){
   const seat=i=>{const st=setup.p[i],dk=deckById(st.deck);return`<div class="block"><div class="blockhead"><b>PLAYER ${i+1}</b><span>${isShared(st.deck)?'受け取ったデッキ':isTpl(st.deck)?'テンプレート':'マイデッキ'}</span></div>
    <p><label>デッキ <select id="su-d${i}" data-f="suDeck" data-i="${i}" class="nameinput">${deckOpts(st.deck)}</select></label></p>${lineH(dk)}${dk.cards.length!==20?`<p style="color:var(--red)">このデッキは${dk.cards.length}枚です（20枚が基準）</p>`:''}
-   <div class="chips">${[['human','人が操作'],['bot','BOT']].map(([v,l])=>`<button type="button" class="chip${st.ctl===v?' current':''}" data-a="suCtl" data-i="${i}" data-v="${v}" aria-pressed="${st.ctl===v}">${l}</button>`).join('')}</div>${st.ctl==='bot'?`<p class="subtitle">BOTの強さ</p><div class="chips">${BOT_LVLS.map(v=>`<button type="button" class="chip${lvlOf(st)===v?' current':''}" data-a="suLvl" data-i="${i}" data-v="${v}" aria-pressed="${lvlOf(st)===v}">${LEVELS[v].name}</button>`).join('')}</div><p class="subtitle">${{normal:'目の前の盤面だけを見て、得な手を打つ',hard:'自分の山札は読み、相手の見えないカードは見えたカードから推測して先読みする',max:'相手の手札・山札の並びも全部見えている状態で先読みする'}[lvlOf(st)]}</p>`:''}</div>`};
+   <div class="chips">${[['human','人が操作'],['bot','BOT']].map(([v,l])=>`<button type="button" class="chip${st.ctl===v?' current':''}" data-a="suCtl" data-i="${i}" data-v="${v}" aria-pressed="${st.ctl===v}">${l}</button>`).join('')}</div>${st.ctl==='bot'?`<p class="subtitle">BOTの強さ</p><div class="chips">${CHOICES.map(v=>`<button type="button" class="chip${lvlOf(st)===v?' current':''}" data-a="suLvl" data-i="${i}" data-v="${v}" aria-pressed="${lvlOf(st)===v}">${levelName(v)}</button>`).join('')}</div><p class="subtitle">${{easy:'自分の引きだけを読んで、手順をまとめて組む。相手の出方は考えない',normal:'相手の見えないカードを推測しながら、1手ずつ先読みする',hard:'ターンの手順を何通りも組み、それぞれ最後まで試して、一番勝てそうな道を選ぶ',max:'「つよい」と同じ考え方で、相手の手札・山札の並びも全部見えている'}[lvlOf(st)]}</p>`:''}</div>`};
   return modalH('対戦設定',`<div class="block friendblock"><div class="blockhead"><b>フレンドと対戦</b></div><div class="flex"><span class="subtitle">リンクを送って、離れた友達と対戦します。</span><button type="button" data-a="${friend.room()?'openM':'frOpen'}" data-v="room">${friend.room()?'部屋に戻る':'部屋を作る'}</button></div></div>${seat(0)}${seat(1)}<div class="block"><div class="blockhead"><b>先攻・後攻</b><span>PLAYER 1 から見て</span></div><div class="chips">${[['','ランダム'],['0','先攻'],['1','後攻']].map(([v,l])=>{const on=String(setup.first??'')===v;return`<button type="button" class="chip${on?' current':''}" data-a="suFirst" data-v="${v}" aria-pressed="${on}">${l}</button>`}).join('')}</div></div><div class="block"><div class="blockhead"><b>BOTの速さ</b></div><div class="chips">${[[1200,'ゆっくり'],[700,'普通'],[250,'速い']].map(([v,l])=>`<button type="button" class="chip${setup.speed===v?' current':''}" data-a="suSpeed" data-v="${v}">${l}</button>`).join('')}</div>
-   <p class="subtitle">シミュレーション：両方を「ふつう」のBOTにして、上のデッキ同士で高速に対戦し、勝率を出します。</p><div class="flex"><select id="su-n" data-f="simN" class="nameinput" style="width:auto">${[50,100,300].map(n=>`<option value="${n}"${S.simN===n?' selected':''}>${n}戦</option>`).join('')}</select><button type="button" data-a="sim"${setupProblem()?' disabled':''}>シミュレーション</button></div></div>`,`${setupProblem()?`<span style="color:var(--red);font-size:calc(12px*var(--fs))">${esc(setupProblem())}</span>`:''}<button type="button" class="primary" data-a="new"${setupProblem()?' disabled':''}>この設定で対戦開始</button>`,'closeM');
+   <p class="subtitle">シミュレーション：両方を簡単な考え方のBOTにして、上のデッキ同士で高速に対戦し、勝率を出します。</p><div class="flex"><select id="su-n" data-f="simN" class="nameinput" style="width:auto">${[50,100,300].map(n=>`<option value="${n}"${S.simN===n?' selected':''}>${n}戦</option>`).join('')}</select><button type="button" data-a="sim"${setupProblem()?' disabled':''}>シミュレーション</button></div></div>`,`${setupProblem()?`<span style="color:var(--red);font-size:calc(12px*var(--fs))">${esc(setupProblem())}</span>`:''}<button type="button" class="primary" data-a="new"${setupProblem()?' disabled':''}>この設定で対戦開始</button>`,'closeM');
  }
  if(S.modal==='room'&&friend.room())return roomH();
  if(S.modal==='gg')return modalH('降参しますか？','<p>この対戦は、あなたの負けになります。</p>','<button type="button" data-a="openM" data-v="room">やめる</button><button type="button" class="primary" data-a="frGG">降参する</button>');
