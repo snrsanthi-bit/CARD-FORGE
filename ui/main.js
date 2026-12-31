@@ -113,12 +113,16 @@ function setupProblem() {
   }
   return null;
 }
+// 結果の画面から直すデッキの席：人が1人ならその人、2人なら負けた人。BOT同士なら無し
+const fixSeat = () => { const h = [0, 1].filter(i => !isBot(i)); return h.length === 2 ? (G.winner < 0 ? 0 : 1 - G.winner) : h.length ? h[0] : null; };
+// 「このデッキを修正する」から来て、そのデッキを開いているか（同じ相手との再戦を出す）
+const again = () => S.again && S.again.id === S.edit && !friend.room() ? S.again : null;
 // 対戦を始める。20枚でないデッキがあれば始めない（false を返す）
 function newGame() {
   if (botTimer) { clearTimeout(botTimer); botTimer = null; }
   if (setupProblem()) { G = null; hist = []; return false; }
   G = createGame(setup.p.map(st => { const dk = deckById(st.deck); return { deckName: dk.name, cards: dk.cards, ctl: st.ctl, av: avOf(dk) }; }), { first: setup.first === 0 || setup.first === 1 ? setup.first : null }); // null はコイントス
-  G.ps.forEach((p, i) => { p.lvl = lvlOf(setup.p[i]); }); // BOTの強さ
+  G.ps.forEach((p, i) => { p.lvl = lvlOf(setup.p[i]); p.deckId = setup.p[i].deck; }); // BOTの強さと、使ったデッキ（結果の画面から直しに行くため）
   hist = [];
   return true;
 }
@@ -369,7 +373,7 @@ function playModalH(){
  if(!pd){
   if(G.tutorial)return'';
   if(G.net&&G.winner!=null&&!S.modal){const w=G.winner,l=1-w;return modalH(w?'あなたの負け…':'あなたの勝ち！',`<div style="text-align:center;font:90px Georgia;color:var(--gold)" aria-hidden="true">◇</div><p>「${esc(G.ps[w].deckName)}」の勝ち。${G.concede?`${nm(l)}が降参しました`:`${nm(l)}の山札が0枚になりました`}（ターン${G.turn}）。</p>`,`${resultShare()}<button type="button" data-a="closeM" data-v="seen">盤面を見る</button><button type="button" class="primary" data-a="openM" data-v="room">もう一度・デッキを変える</button>`)}
-  if(G.winner!=null&&S.modal!=='seen'&&!S.modal)return modalH(`PLAYER ${G.winner+1} WINS`,`<div style="text-align:center;font:90px Georgia;color:var(--gold)" aria-hidden="true">◇</div><p>${esc(G.ps[G.winner].deckName)}の勝ち。PLAYER ${2-G.winner} の山札が0枚になりました（ターン${G.turn}）。</p>`,`${resultShare()}<button type="button" data-a="undo">元に戻す</button><button type="button" data-a="closeM" data-v="seen">盤面を見る</button><button type="button" data-a="openM" data-v="setup">対戦設定</button><button type="button" class="primary" data-a="new">もう一度対戦</button>`);
+  if(G.winner!=null&&S.modal!=='seen'&&!S.modal){const f=fixSeat(),lost=f!=null&&G.winner===1-f;return modalH(`PLAYER ${G.winner+1} WINS`,`<div style="text-align:center;font:90px Georgia;color:var(--gold)" aria-hidden="true">◇</div><p>${esc(G.ps[G.winner].deckName)}の勝ち。PLAYER ${2-G.winner} の山札が0枚になりました（ターン${G.turn}）。</p>`,`${resultShare()}<button type="button" data-a="closeM" data-v="seen">盤面を見る</button><button type="button" data-a="openM" data-v="setup">対戦設定</button>${f==null?'':`<button type="button"${lost?' class="primary"':''} data-a="fixDeck">このデッキを修正する</button>`}<button type="button"${lost?'':' class="primary"'} data-a="new">もう一度対戦</button>`)}
   return'';
  }
  if(isBot(actor(G)))return'';
@@ -456,7 +460,7 @@ const PH={0:'1〜2　初期手札',2:'3〜7　序盤',7:'8〜14　中盤',14:'15
 function touchbarH(dk,c){
  const w=two(),p=w&&S.page==='list'?'edit':S.page,moving=S.move!=null,b=(v,l)=>`<button type="button" data-a="page" data-v="${v}" class="${p===v&&!moving?'current':''}"${v!=='list'&&!c?' disabled':''}>${l}</button>`;
  if(moving)return`<div class="touchbar"><b>${S.move+1}枚目「${esc(dk.cards[S.move]?.name||'')}」の移動先をタップ</b><div><button type="button" data-a="moveX">中止</button></div></div>`;
- return`<div class="touchbar"><b>${p==='list'||!c?`${esc(dk.name)}　${dk.cards.length} / ${DECK_SIZE}枚`:`${pad(S.sel+1)}　${esc(c.name)}${isRefl(c)?'':`　コスト${cCost(c)}`}`}</b><div>${w?'':b('list','一覧')}${b('edit','編集')}${b('preview','確認')}${b('rules','ルール')}${c&&!isTpl(dk.id)?'<button type="button" data-a="move">移動</button>':''}<button type="button" class="primary" data-a="useDeck">対戦</button></div></div>`;
+ return`<div class="touchbar"><b>${p==='list'||!c?`${esc(dk.name)}　${dk.cards.length} / ${DECK_SIZE}枚`:`${pad(S.sel+1)}　${esc(c.name)}${isRefl(c)?'':`　コスト${cCost(c)}`}`}</b><div>${w?'':b('list','一覧')}${b('edit','編集')}${b('preview','確認')}${b('rules','ルール')}${c&&!isTpl(dk.id)?'<button type="button" data-a="move">移動</button>':''}<button type="button" class="primary" data-a="${again()?'rematch">再戦':'useDeck">対戦'}</button></div></div>`;
 }
 function editH(){
  const dk=edDeck(),D=dk.cards,ro=isTpl(dk.id),c=D[S.sel],nF=D.filter(x=>x.type==='field').length;
@@ -493,7 +497,7 @@ function editH(){
   ${small()?body+nameH:nameH+body}<div class="flex" style="margin-top:16px"><button type="button" data-a="dup" data-i="${S.sel}">複製</button><button type="button" data-a="del" data-i="${S.sel}">削除</button></div></section>`;
  }
  if(c){const k=cCost(c);prev+=`${cardH(c)}<div class="total"><div><span>合計コスト</span><small>${isRefl(c)?`${cfg.trigBig-1}枚までのテキストは手札${cfg.trigPay}枚、${cfg.trigBig}枚以上は${cfg.trigPayBig}枚`:`手札${k}枚を墓地へ`}${c.type==='atk'&&c.texts.length>1?'<br>（全テキスト発動時）':''}</small></div><strong class="cost-value">${isRefl(c)?'♦':k}</strong></div>`}
- prev+=`<button type="button" class="primary" data-a="useDeck">このデッキで対戦設定へ</button><p></p>${ro?'':'<button type="button" data-a="allAuto">全カードを自動の名前に</button><p></p>'}<button type="button" data-a="openM" data-v="share">デッキコード・Xに投稿</button><p></p><button type="button" data-a="openM" data-v="json">JSON 入出力</button></section>`;
+ prev+=`${again()?'<button type="button" class="primary" data-a="rematch">直したデッキで再戦</button><p></p>':''}<button type="button"${again()?'':' class="primary"'} data-a="useDeck">このデッキで対戦設定へ</button><p></p>${ro?'':'<button type="button" data-a="allAuto">全カードを自動の名前に</button><p></p>'}<button type="button" data-a="openM" data-v="share">デッキコード・Xに投稿</button><p></p><button type="button" data-a="openM" data-v="json">JSON 入出力</button></section>`;
  if(two())return touchbarH(dk,c)+`<div class="builder two">${track}${{preview:prev,rules:rulesPane(c)}[S.page]||edit}</div>`;
  if(small())return touchbarH(dk,c)+`<div class="builder">${{list:track,edit,preview:prev,rules:rulesPane(c)}[S.page]}</div>`;
  const dock=S.dock&&!S.tut; // チュートリアルは4列を前提にしていない
@@ -594,7 +598,7 @@ function act(a,d){
  switch(a){
  // 「デッキ」は、対戦から戻るときは前に見ていたほう（一覧か編集）へ、編集中に押すと一覧へ
  case'tab':if(d.v==='decks'){S.view=S.tut?'edit':S.view==='play'?S.deckView:'decks';S.move=null}else S.view=d.v;S.modal=null;break;
- case'deckEdit':S.edit=d.id;S.sel=0;S.page='list';S.move=null;S.view='edit';break;
+ case'deckEdit':S.again=null;S.edit=d.id;S.sel=0;S.page='list';S.move=null;S.view='edit';break;
  case'deckPlay':S.edit=d.id;S.sel=0;if(setup.p[1].deck===d.id&&!friend.room())setup.p[1].deck=TEMPLATES.find(t=>t.first&&t.id!==d.id).id; // 相手まで同じデッキにしない
   return act('useDeck',{});
  case'avEdit':S.avFor=d.id;S.modal='avatar';break;
@@ -623,6 +627,10 @@ function act(a,d){
  case'delT':edc().texts.splice(+d.j,1);sync(edc());break;
  case'autoName':edc().auto=true;sync(edc());break;
  case'newDeck':{const id='m-'+uid();lib.mine.push({id,name:'新しいデッキ',cards:[]});S.edit=id;S.sel=0;S.page='list';S.view='edit';break}
+ case'fixDeck':{const seat=fixSeat(),used=seat==null?null:G.ps[seat].deckId,src=used&&deckById(used);if(!src)break;if(src.id!==used){flash('使ったデッキは、もう削除されています');break}
+  let id=used;if(isTpl(id)){id='m-'+uid();lib.mine.push({id,name:src.name.replace(/（コピー）$/,'')+'（コピー）',line:lineOf(src),av:avOf(src),cards:withKey(src).map(c=>{delete c.uid;return c})})}
+  S.edit=id;S.sel=0;S.page='list';S.move=null;S.modal=null;S.view='edit';S.again={seat,id};persist();if(id!==used){flash('マイデッキにコピーしました');return}break}
+ case'rematch':{const a=again();if(!a)break;const pr=deckProblem(dk.cards);if(pr){flash(`このデッキは${pr}`);break}setup.p[a.seat].deck=a.id;S.again=null;persist();return act('new',{})}
  case'copyDeck':{const id='m-'+uid();lib.mine.push({id,name:dk.name.replace(/（コピー）$/,'')+'（コピー）',line:lineOf(dk),av:avOf(dk),cards:withKey(dk).map(c=>{delete c.uid;return c})});S.edit=id;S.sel=0;S.page='list';flash('マイデッキにコピーしました');return persist()}
  case'delDeck':S.delFor=d.id||dk.id;S.modal='delDeck';break;
  case'delDeckOk':{const id=S.delFor,x=[...lib.mine,...shared()].find(m=>m.id===id);S.modal=null;S.delFor=null;if(!x||!canDel(x))break;lib.mine=lib.mine.filter(m=>m.id!==id);lib.shared=shared().filter(m=>m.id!==id);setup.p.forEach((p,k)=>{if(p.deck===id)p.deck=k?'t-control':lib.mine[0].id});if(S.incoming===id)S.incoming=null;if(S.inMy===id)S.inMy=null;if(S.edit===id){S.edit=lib.mine[0].id;S.sel=0}S.view='decks';flash(`「${x.name}」を削除しました`);break}
