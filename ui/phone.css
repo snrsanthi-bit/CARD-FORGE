@@ -141,5 +141,5 @@ body:not(.land) #root:has(.coach) .modal>.modalfoot{position:sticky;bottom:-16px
 /* デッキ一覧 */
 .pane.decks{flex:1;min-height:0;height:auto;padding:12px}.decks h2{font-size:19px}.decks h2 small{display:block;margin:2px 0 0}
 .deckcard{padding:11px;gap:12px}.deckcard .card{width:calc(78px*var(--fs));min-height:calc(117px*var(--fs))}.deckcard .card .effects{display:none}.deckcard .card .cardtitle{font-size:calc(11px*var(--fs));padding:5px 6px}
-.deckinfo .flex button{min-height:44px}button.link{min-height:36px}
+.deckinfo .flex{gap:6px}.deckinfo .flex button{min-height:44px;padding:6px 9px}button.link{min-height:36px}
 .land .deckgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
