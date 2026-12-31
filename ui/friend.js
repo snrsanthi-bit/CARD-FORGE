@@ -46,7 +46,8 @@ async function open(r, role, deck) {
       ready: () => { n.wait = 'guest'; if (n.err === 'offline') n.err = ''; X.render(); },
       up: () => { n.on = n.seen = true; n.left = false; if (n.err !== 'desync') n.err = ''; },
       down: () => { n.on = false; n.theirs = null; X.render(); },
-      fail: w => { if (w === 'absent') { if (n.wait !== 'absent') { n.wait = 'absent'; X.render(); } return; } if (n.err !== w) { n.err = w; X.render(); } },
+      step: () => X.render(),
+      fail: w => { if (w === 'absent') { if (n.err === 'route') n.err = ''; if (n.wait !== 'absent') { n.wait = 'absent'; X.render(); } return; } if (n.err !== w) { n.err = w; X.render(); } },
       msg: m => { if (N === n) { try { handle(m); } catch (e) { console.error(e); } X.render(); } },
     },
   });
@@ -156,6 +157,7 @@ const ERR = {
   desync: '2人の盤面がずれました。この対戦は続けられません。部屋を出て、もう一度作り直してください。',
   full: 'この部屋には、もう別の人が入っています。',
   offline: 'つなぐためのサーバーに届きません。通信の状態を確かめてください（自動で試し続けます）。',
+  route: '相手は見つかりましたが、2台を直接つなげません（自動で試し続けます）。2人とも同じWi-Fiにするか、別の回線やブラウザで試してください。',
   browser: 'このブラウザでは、フレンド戦の通信が使えません。別のブラウザで開いてください。',
 };
 export function status() {
@@ -166,6 +168,8 @@ export function status() {
   if (N.seen || N.match) return '相手との接続が切れています。つなぎ直しています…';
   return { open: '部屋を作っています…', guest: '相手を待っています…', find: '部屋につないでいます…', absent: '部屋を作った人を待っています…（相手がページを閉じていると、つながりません）' }[N.wait];
 }
+/** つながらないときに送ってもらう、状態の文字（住所や名前は入れない） */
+export const info = () => (N && N.link ? N.link.info() + (N.err ? ' / ' + N.err : '') : '');
 export const broken = () => !!(N && N.match && !N.over && (N.err || !N.on));
 const TITLE = document.title;
 /** 自分の番になったら、ほかのタブを見ていても気づけるように題名を変える */
