@@ -118,13 +118,14 @@ function setupProblem() {
 const fixSeat = () => { const h = [0, 1].filter(i => !isBot(i)); return h.length === 2 ? (G.winner < 0 ? 0 : 1 - G.winner) : h.length ? h[0] : null; };
 // 「このデッキを修正する」から来て、そのデッキを開いているか（同じ相手との再戦を出す）
 const again = () => S.again && S.again.id === S.edit && !friend.room() ? S.again : null;
+let opening = null; // 始めたばかりの対戦。対戦画面に最初に出たときに、どちらの番からかを見せる
 // 対戦を始める。20枚でないデッキがあれば始めない（false を返す）
 function newGame() {
   if (botTimer) { clearTimeout(botTimer); botTimer = null; }
   if (setupProblem()) { G = null; hist = []; return false; }
   G = createGame(setup.p.map(st => { const dk = deckById(st.deck); return { deckName: dk.name, cards: dk.cards, ctl: st.ctl, av: avOf(dk) }; }), { first: setup.first === 0 || setup.first === 1 ? setup.first : null }); // null はコイントス
   G.ps.forEach((p, i) => { p.lvl = lvlOf(setup.p[i]); p.deckId = setup.p[i].deck; }); // BOTの強さと、使ったデッキ（結果の画面から直しに行くため）
-  hist = [];
+  hist = []; opening = G;
   return true;
 }
 // botの番なら少し待ってから1手進める
@@ -572,7 +573,7 @@ function render(){
  document.querySelectorAll('.pane[data-p]').forEach(p=>{p.dataset.key=paneKey(p);p.scrollTop=scrolls[p.dataset.key]||0});
  if(was.size)for(const[k,e,m]of rows()){const w=was.get(k);if(!w)continue;if(w[0])e.scrollLeft=w[0];if(m&&w[1])m.scrollTop=w[1]}
  rowsOf=G;
- paint(G, S.view === 'play'); // 先に描く：ターンの切り替わりが出ているかを、次の2つが見る
+ paint(G, S.view === 'play'); if(opening&&S.view==='play'&&!S.modal){if(opening===G&&G.turn===1)turnAgain(G);opening=null} // 先に描く：ターンの切り替わりが出ているかを、次の2つが見る
  syncRecap(G,S.view==='play'&&!S.tut);schedule();friend.title(!!G&&!!G.net&&G.winner==null&&actor(G)===0);
  tutAfterRender();
 }
@@ -792,7 +793,7 @@ friend.init({
   start(g, quiet) { // 対戦が始まった、または続きに戻った
     if (botTimer) { clearTimeout(botTimer); botTimer = null; }
     if (S.tut) endTutorial(false);
-    G = g; G.mine = deckCards(friend.room()); hist = []; S.zoom = null; S.view = 'play'; S.modal = quiet && g.winner != null ? 'room' : null; render();
+    G = g; G.mine = deckCards(friend.room()); hist = []; S.zoom = null; S.view = 'play'; S.modal = quiet && g.winner != null ? 'room' : null; if (!quiet && !friend.room().acts.length) opening = G; render();
   },
   lost() { newGame(); S.modal = 'room'; flash('部屋を作った人の記録がなくなったため、対戦を続けられません。もう一度準備してください'); },
 });
