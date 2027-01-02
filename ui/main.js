@@ -9,7 +9,7 @@ import { plan } from '../bot/nav.js';
 import { simulate } from '../sim/simulate.js';
 import { encodeDeck, decodeDeck, keyIndex, cleanLine, cleanAv, LINE_MAX } from '../engine/deckcode.js';
 import { STEPS, PART_NAMES, TUT_P1, TUT_P2, TUT_EXTRA, tutorialBot } from './tutorial.js';
-import { controls, paint } from './effects.js';
+import { controls, paint, reactionSE, turnWait } from './effects.js';
 import { okAct } from '../engine/match.js';
 import * as friend from './friend.js';
 
@@ -141,7 +141,7 @@ function schedule() {
     const step = plan(G, lv);
     const tick = () => { const t = performance.now(); let done; do done = step(); while (!done && performance.now() - t < 12); if (done) act(); else botTimer = setTimeout(tick, 0); };
     tick();
-  }, S.tut && G.tutorial ? 1100 : setup.speed);
+  }, S.tut && G.tutorial ? 1100 : Math.max(setup.speed, viewer(G) < 0 ? 0 : turnWait()));
 }
 // 「やさしい」のBOTは、相手の番のあいだに先のルートを組んでおく。操作が引っかからないよう、少しずつ進める
 let thinking = null;
@@ -550,9 +550,9 @@ function render(){
  const body=(S.view==='decks'?decksH()+editModalH():S.view==='edit'?editH()+editModalH():playH()+playModalH())+commonModalH()+(S.rules?rulesH():'');
  document.getElementById('root').innerHTML=headerH()+'<main>'+body+'</main>'+(S.rules?'':coachH())+(friend.broken()&&S.modal!=='room'?`<button type="button" class="netbar" data-a="openM" data-v="room" role="status">${esc(friend.status())}</button>`:'')+(S.msg?`<div class="toast" role="status">${esc(S.msg)}</div>`:'');
  document.querySelectorAll('.pane[data-p]').forEach(p=>{p.dataset.key=paneKey(p);p.scrollTop=scrolls[p.dataset.key]||0});
+ paint(G, S.view === 'play'); // 先に描く：ターンの切り替わりが出ているかを、次の2つが見る
  syncRecap(G,S.view==='play'&&!S.tut);schedule();friend.title(!!G&&!!G.net&&G.winner==null&&actor(G)===0);
  tutAfterRender();
- paint(G, S.view === 'play');
 }
 
 /* ================= 操作 ================= */
@@ -762,7 +762,7 @@ document.addEventListener('dragend',endDrag);
 
 
 /* ================= フレンド戦とのつなぎ ================= */
-initRecap({card:c=>cardH(c),esc,mode:()=>setup.cut||'auto',done:()=>schedule()});
+initRecap({card:c=>cardH(c),esc,mode:()=>setup.cut||'auto',sound:reactionSE,wait:turnWait,done:()=>schedule()});
 friend.init({
   render, game: () => G,
   start(g, quiet) { // 対戦が始まった、または続きに戻った
