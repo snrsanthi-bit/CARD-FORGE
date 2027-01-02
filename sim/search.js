@@ -57,7 +57,7 @@ function tweak(r, c) {
   const j = Math.floor(r() * c.texts.length), t = c.texts[j], x = r();
   if (x < 0.4 && VERBS[t.v].count) t.n = Math.min(4, Math.max(1, t.n + (r() < 0.5 ? -1 : 1)));
   else if (x < 0.6) c.texts[j] = randText(r);
-  else if (x < 0.7) { const k = Math.floor(r() * 3); delete t.trig; delete t.ret; if (k === 1) t.trig = true; if (k === 2) t.ret = true; } // キーワード：なし・誘発・戻す
+  else if (x < 0.7) { const k = Math.floor(r() * 4); delete t.trig; delete t.ret; delete t.rich; if (k === 1) t.trig = true; if (k === 2) t.ret = true; if (k === 3) t.rich = true; } // キーワード：なし・誘発・戻す・潤沢（付けられないものは normalizeCard が外す）
   else if (x < 0.8 && c.texts.length < 3) c.texts.push(randText(r));
   else if (x < 0.9 && c.texts.length > 1) c.texts.splice(j, 1);
   else c.texts[j] = { ...t, v: pick(r, ['mill', 'force', 'bexile', 'draw']) };

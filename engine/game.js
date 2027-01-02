@@ -1,6 +1,6 @@
 // 対戦の進行。状態 g を受け取って書き換える純粋なロジック（DOMに触れない）。
 // 画面側は、操作の前後で render するだけ。
-import { cfg, VERBS, tReq, costOf, cCost, fieldColors, trigPayOf, isRefl, isStop, canRefl, reflPay } from './rules.js';
+import { cfg, VERBS, tReq, costOf, cCost, fieldColors, trigPayOf, isRefl, isStop, canRefl, reflPay, amount } from './rules.js';
 
 // 画面側が差し込むフック。save は「元に戻す」用のスナップショット、notify はエラー表示
 export const hooks = { save: null, notify: null };
@@ -286,7 +286,8 @@ function resolveStack(g) {
   checkLO(g);
 }
 function effect(g, t, fr, p, o, rf) {
-  const n = t.n || 1, own = rf ? 1 - fr.owner : fr.owner, other = 1 - own;
+  const n = amount(t, p.hand.length), own = rf ? 1 - fr.owner : fr.owner, other = 1 - own;
+  if (n > (t.n || 1)) log(g, `  潤沢：手札が${p.hand.length}枚あるので、${t.n}枚→${n}枚`);
   switch (t.v) {
     case 'mill': fr.draw = { who: other, left: n, done: 0, why: 'mill', to: 'grave' }; return drawSome(g, fr.draw);
     case 'gexile': {

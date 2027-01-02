@@ -10,7 +10,7 @@ export const COLORS = [1, 2, 3, 4];
 // 場の色の条件はない。中のテキストは場に色がある分だけ発動する。自分で使うときは、誘発を付けたテキスト1つにつきコスト+2
 
 // コストの数値。UIの「コストの数値」から書き換えられる（Object.assignで中身を更新する）
-export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 1, minAtk: 1, fieldFx: 1, fieldDisc: 1, decay: true, reflPay: 1, reflStop: 1, trigPay: 1, trigBig: 3, trigPayBig: 2 };
+export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 1, minAtk: 1, fieldFx: 1, fieldDisc: 1, decay: true, richAt: 4, richN: 3, rich: 1, reflPay: 1, reflStop: 1, trigPay: 1, trigBig: 3, trigPayBig: 2 };
 export const cfg = { ...DEF_CFG };
 export function setCfg(c) {
   const o = { ...DEF_CFG };
@@ -27,7 +27,7 @@ export const VERBS = {
   gexile: { name: '除外する',       colors: [2],    count: 1, sel: 1, d: t => `相手の墓地から${t.sel === 'any' ? '選んだ' : '最も新しい'}${t.n}枚を除外` },
   bexile: { name: '山札の下を除外', colors: [2],    count: 1, d: t => `相手の山札の下から${t.n}枚を除外` },
   draw:   { name: '引く',           colors: [3],    count: 1, d: t => `自分の山札から${t.n}枚引く` },
-  force:  { name: '引かせる',       colors: [3],    count: 1, d: t => `相手に山札から${t.n}枚引かせる` },
+  force:  { name: '引かせる',       colors: [3],    count: 1, d: t => `相手に山札から${t.n}枚引かせる${t.rich ? `。自分の手札が${cfg.richAt}枚以上なら${t.n + cfg.richN}枚` : ''}` },
   lock:   { name: '止める',         colors: [1, 3], period: 1, d: t => `相手の場の1枚を${t.period === 'long' ? '相手の次のターン終了まで' : 'このターンの間'}止める` },
   hdisc:  { name: '捨てさせる',     colors: [1, 2], count: 1, d: t => `相手の手札からランダムに${t.n}枚を墓地へ` },
   hexile: { name: '除外させる',     colors: [2, 3], count: 1, d: t => `相手が選んだ手札${t.n}枚を除外` },
@@ -53,7 +53,7 @@ export const ABIL = {
 export const ABIL_SHORT = { 1: '毎ターン山札を1枚削る', 2: '毎ターン墓地か山札の下を除外', 3: '毎ターン1枚多く引く' };
 export const fxText = c => c.fx === 'disc' ? `${CJ[c.color]}を使うカードが${cfg.fieldDisc}安い` : c.fx === 'abil' ? `自分のターン開始時、${ABIL[c.color]}` : c.fx === 'guard' ? '相手のターンに、相手の攻撃カード1枚を防げる。防いだ場は、次の自分のターン開始まで止まる' : '';
 
-// テキストに付けるキーワード。1つのテキストに付けられるのは「誘発」か「戻す」のどちらか片方だけ
+// テキストに付けるキーワード。1つのテキストに付けられるのは1つだけ（反射の「ターン終了」は別）
 //   誘発（trig）：相手のターン中に相手の効果で山札から離れたとき、手札を払って使える（枚数が trigBig 未満なら trigPay 枚、以上なら trigPayBig 枚）。発動するのは誘発テキスト1つ
 //   戻す（ret）：そのテキストで実際に動かした枚数だけ、自分の除外から山札の下へ（新しい順）。山札はライフなので回復になる。枚数のない「止める」には付けられない
 // 誘発で使うときに払う手札の枚数。大きいテキストを安く撃ち返せないように、枚数で分ける
@@ -68,6 +68,9 @@ export const isStop = c => isRefl(c) && c.texts.some(t => t.stop);
 // 反射のコスト：何枚の効果を返しても同じ。ターン終了つきは+1
 export const reflPay = stop => cfg.reflPay + (stop ? cfg.reflStop : 0);
 export const canRet = t => !!VERBS[t.v].count;
+// 潤沢（rich）：使う人の手札が richAt 枚以上なら、枚数が richN 増える。数えるのは、コストを払って効果が出るとき。今は「引かせる」だけに付けられる
+export const canRich = t => t.v === 'force';
+export const amount = (t, hand) => (t.n || 1) + (t.rich && hand >= cfg.richAt ? cfg.richN : 0);
 
 // ---- コスト（＝手札から墓地へ送る枚数。攻撃カードは最低1、場のカードは0から） ----
 export const tReq = t => VERBS[t.v].colors;
@@ -89,7 +92,7 @@ export const fieldColors = c => [...new Set([c.color, ...(c.adds || [])])].filte
 // 場のカード：効果（軽減か能力）を付けると+1。色を1色足すごとに+1（コストを払って1枚で済ませるか、タダで2枚置くかの選択）
 export const costOf = (c, idx) => c.type === 'field'
   ? (fieldColors(c).length - 1) * cfg.addColor + (c.resist ? cfg.resist : 0) + (c.fx ? cfg.fieldFx : 0)
-  : idx.reduce((a, i) => a + tCost(c.texts[i]), 0) + Math.max(0, idx.length - 1) * cfg.addText + idx.filter(i => c.texts[i].trig).length * cfg.trigger + idx.filter(i => c.texts[i].ret).length * cfg.ret;
+  : idx.reduce((a, i) => a + tCost(c.texts[i]), 0) + Math.max(0, idx.length - 1) * cfg.addText + idx.filter(i => c.texts[i].trig).length * cfg.trigger + idx.filter(i => c.texts[i].ret).length * cfg.ret + idx.filter(i => c.texts[i].rich).length * cfg.rich;
 export const cCost = c => { const k = costOf(c, (c.texts || []).map((_, i) => i)); return c.type === 'field' ? k : Math.max(cfg.minAtk, k); };
 
 // ---- 命名規則 ----
@@ -101,7 +104,7 @@ export function autoName(c) {
   if (c.type === 'field') return (c.fx ? FIELD_FX[c.fx] + 'の' : '') + (c.resist ? '堅牢な' : '') + fieldColors(c).map(k => CJ[k]).join('') + 'の場';
   return (c.trigger ? '誘発・' : '') + (c.texts || []).map(t => {
     const V = VERBS[t.v];
-    return (V.count && NN[t.n] || '') + (V.sel && t.sel === 'any' ? '選び' : '') + (V.period && t.period === 'long' ? '長' : '') + NW[t.v] + (t.ret ? '回収' : t.stop ? '・終了' : '');
+    return (t.rich ? '潤沢' : '') + (V.count && NN[t.n] || '') + (V.sel && t.sel === 'any' ? '選び' : '') + (V.period && t.period === 'long' ? '長' : '') + NW[t.v] + (t.ret ? '回収' : t.stop ? '・終了' : '');
   }).join('・') || '白紙';
 }
 export const sync = c => { if (c && c.type === 'atk') c.trigger = (c.texts || []).some(t => t.trig); if (c && c.auto) c.name = autoName(c); return c; };
@@ -127,7 +130,7 @@ export function normalizeCard(c) {
   const anyTrig = (c.texts || []).some(t => t && t.trig), oldTrig = c.type !== 'field' && !anyTrig && !!c.trigger;
   const stop = (c.texts || []).some(t => t && t.v === 'refl' && t.stop);
   // 旧形式の動詞「戻す」（墓地→山札）はなくなったので、同じ青で枚数も同じ「引く」に置き換える
-  c.texts = (c.texts || []).map(t => t && t.v === 'recycle' ? { ...t, v: 'draw' } : t).filter(t => t && VERBS[t.v]).map(t => ({ ...T(t.v, Math.min(4, Math.max(1, +t.n || 1)), t), ...((anyTrig ? t.trig : oldTrig) ? { trig: true } : t.ret && canRet(t) ? { ret: true } : {}) }));
+  c.texts = (c.texts || []).map(t => t && t.v === 'recycle' ? { ...t, v: 'draw' } : t).filter(t => t && VERBS[t.v]).map(t => ({ ...T(t.v, Math.min(4, Math.max(1, +t.n || 1)), t), ...((anyTrig ? t.trig : oldTrig) ? { trig: true } : t.ret && canRet(t) ? { ret: true } : t.rich && canRich(t) ? { rich: true } : {}) }));
   if (c.type === 'atk' && !c.texts.length) c.texts = [T('mill')];
   if (isRefl(c)) c.texts = [{ ...T('refl'), ...(stop ? { stop: true } : {}) }];
   c.color = COLORS.includes(+c.color) ? +c.color : 1;
