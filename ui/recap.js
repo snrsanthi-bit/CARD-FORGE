@@ -3,11 +3,14 @@
 //   2. 直前の相手の番にしたことを、対戦画面のボタンと一覧で見直せるようにする
 // もとになる記録は、対戦ログの各項目に engine/game.js の mark() が付けた ev（だれが・どのカードを・どう使ったか）。
 const TITLE = { play: 'カードを使った', grave: '墓地からカードを使った', field: '場に置いた', trig: '誘発で使った', refl: '反射で返した', block: '守りで防いだ', abil: '場の能力' };
-// 割り込まれたとき（反射・誘発・守り）は、画面を横切る帯で見せる：[英字, 日本語, ひとこと]
+// 割り込まれたとき（反射・誘発・守り）は、画面を横切るカットインで見せる：[英字, 日本語, ひとこと]
 const BAND = { refl: ['REFLECT', '反射', x => `「${x.onName}」が跳ね返された`], trig: ['TRIGGER', '誘発', x => `「${x.card.name}」が発動`], block: ['BLOCK', '守り', x => `「${x.onName}」が防がれた`] };
-const TIME = { abil: 1000, field: 1300, block: 1500 }, LONG = 2000, SOFT = 900; // SOFT：引く・拾うだけで、こちらには何も起きないカード
+const TIME = { abil: 1000, field: 1300, block: 2000, refl: 2500, trig: 2500 }, LONG = 2000, SOFT = 900; // SOFT：引く・拾うだけで、こちらには何も起きないカード
 const soft = (x, v) => x.kind === 'play' && x.d[v] === x.after[v] && x.card.texts.every(t => ['draw', 'back'].includes(t.v));
-let X, game = null, shown = 0, queue = [], now = null, timer = null, box = null;
+let X, game = null, shown = 0, queue = [], now = null, timer = null, box = null, since = 0;
+// 出た直後に押されても飛ばさない。「決定」などを押した勢いの次の1回で、読む前に消えてしまうため（ミリ秒）
+const HOLD = { band: 1000, card: 400 };
+const skip = () => { if (now && performance.now() - since >= (BAND[now.kind] ? HOLD.band : HOLD.card)) next(); };
 
 /** x: { card(c), esc, done() 見せ終わった, mode() 'auto' | 'tap' | 'off' } */
 export const initRecap = x => { X = x; };
@@ -44,13 +47,14 @@ function next() {
   clearTimeout(timer); timer = null; now = queue.shift() || null;
   document.body.classList.toggle('cutting', !!now);
   if (!now) { if (box) box.innerHTML = ''; X.done(); return; }
+  since = performance.now();
   const v = viewer(game), a = now.d[v], b = now.after[v], tap = X.mode() === 'tap';
   const life = a !== b ? `<p class="cutlife">あなたの山札 <s>${a}</s> → <strong>${b}</strong></p>` : '';
-  if (!box) { box = document.createElement('div'); box.id = 'cut'; box.addEventListener('click', e => { e.stopPropagation(); next(); }); document.body.append(box); }
-  const skip = `${tap ? 'タップで次へ' : 'タップで飛ばす'}${queue.length ? `（あと${queue.length}）` : ''}`, band = BAND[now.kind];
-  // 帯では、結果のうち山札の増減は数字で出すので、それ以外の行だけを添える
-  if (band) box.innerHTML = `<div class="cutin k-${now.kind}" role="status"><div class="cutin-card">${X.card(now.card)}</div><div class="cutin-content"><h2 class="cutin-title" aria-hidden="true">${band[0]}</h2><div class="cutin-subtitle"><span>${band[1]}</span></div><p class="cutin-description">${X.esc(band[2](now))}</p>${now.lines.filter(l => !/^反射：/.test(l)).slice(0, 2).map(l => `<p class="cutin-description">${X.esc(l)}</p>`).join('')}${life}</div><span class="cutin-skip">${skip}</span></div>`;
-  else box.innerHTML = `<div class="cutcard k-${now.kind}" role="status"><div class="cuthead">${now.kind === 'abil' ? '相手のターン開始：' : '相手が'}${titleOf(now)}</div>${itemH(now, life)}<div class="cutnext">${skip}</div></div>`;
+  if (!box) { box = document.createElement('div'); box.id = 'cut'; box.addEventListener('click', e => { e.stopPropagation(); skip(); }); document.body.append(box); }
+  const hint = `${tap ? 'タップで次へ' : 'タップで飛ばす'}${queue.length ? `（あと${queue.length}）` : ''}`, band = BAND[now.kind];
+  // カットインでは、結果のうち山札の増減は数字で出すので、それ以外の行だけを添える
+  if (band) box.innerHTML = `<div class="cutin k-${now.kind}" role="status"><div class="cutin-card">${X.card(now.card)}</div><div class="cutin-content"><h2 class="cutin-title" aria-hidden="true">${band[0]}</h2><div class="cutin-subtitle"><span>${band[1]}</span></div><p class="cutin-description">${X.esc(band[2](now))}</p>${now.lines.filter(l => !/^反射：/.test(l)).slice(0, 2).map(l => `<p class="cutin-description">${X.esc(l)}</p>`).join('')}${life}</div><span class="cutin-skip">${hint}</span></div>`;
+  else box.innerHTML = `<div class="cutcard k-${now.kind}" role="status"><div class="cuthead">${now.kind === 'abil' ? '相手のターン開始：' : '相手が'}${titleOf(now)}</div>${itemH(now, life)}<div class="cutnext">${hint}</div></div>`;
   if (!tap) timer = setTimeout(next, soft(now, v) ? SOFT : TIME[now.kind] || LONG);
 }
 /** 描画のたびに呼ぶ。新しく起きた相手の動きを見せる */
@@ -65,4 +69,4 @@ export function syncRecap(g, on) {
   queue.push(...events(g).slice(shown).filter(x => x.who !== viewer(g))); shown = n;
   if (!now && queue.length) next();
 }
-document.addEventListener('keydown', e => { if (now && ['Enter', ' ', 'Escape'].includes(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); next(); } }, true);
+document.addEventListener('keydown', e => { if (now && ['Enter', ' ', 'Escape'].includes(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) skip(); } }, true);

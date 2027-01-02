@@ -1,4 +1,4 @@
-/* 反射・誘発・守りの帯の演出（ui/recap.js）。もとの案：CARD FORGE / REFLECT（cutin.css）
+/* 反射・誘発・守りのカットイン（ui/recap.js）。もとの案：CARD FORGE / REFLECT（cutin.css）
    大きさは画面ではなく #cut の枠を基準にする（cqw・cqh）。スマホを横向きに固定したときも崩れないように */
 #cut{container-type:size}
 #cut:has(.cutin){place-items:center;padding:0;background:#040102aa;animation:cfFade .2s both}
