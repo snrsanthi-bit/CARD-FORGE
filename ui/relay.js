@@ -8,7 +8,8 @@
 // 受け取ったものはすぐ消すので、データベースには残らない。
 // net.js から見ると、PeerJS の接続と同じ形（open / send / on / close）をしている。
 const URL_ = () => (window.CARDFORGE_RELAY ?? 'https://card-forge-ef059-default-rtdb.asia-southeast1.firebasedatabase.app').replace(/\/$/, '');
-const PULSE = 3000, TRIES = 6, GONE = 30000;
+const PULSE = 3000, TRIES = 8, GONE = 30000;
+const LIMIT = [2500, 4000, 6000]; // 1回の書き込みを待つ上限。電波が一瞬切れると返事が来ないままになるので、待ち続けずに送り直す
 const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 const key = n => 'm' + String(n).padStart(6, '0');
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
@@ -19,42 +20,50 @@ const wait = ms => new Promise(ok => setTimeout(ok, ms));
  */
 export function openRelay({ room, host, onConn, onState }) {
   const base = `${URL_()}/rooms/${room}`, conns = new Map(), held = new Map(), done = new Set();
+  const stat = { ms: [], again: 0 }; // 届くまでの時間と、送り直した回数（「状態の文字」用）
   let es = null, state = 'off', shut = false, retry = null;
   const set = s => { if (s !== state) { state = s; onState(); } };
   const del = (path, keepalive) => fetch(`${base}/${path}.json?print=silent`, { method: 'DELETE', keepalive: !!keepalive }).catch(() => {});
-  async function write(path, value) {
-    for (let i = 0; i < TRIES; i++) {
+  async function write(path, value, tries = TRIES) {
+    for (let i = 0; i < tries; i++) {
+      const stop = new AbortController(), t = setTimeout(() => stop.abort(), LIMIT[Math.min(i, LIMIT.length - 1)]), from = Date.now();
       try {
-        const r = await fetch(`${base}/${path}.json?print=silent`, { method: 'PUT', body: JSON.stringify(value) });
-        if (r.ok) return true;
+        const r = await fetch(`${base}/${path}.json?print=silent`, { method: 'PUT', body: JSON.stringify(value), signal: stop.signal });
+        if (r.ok) { stat.ms.push(Date.now() - from); if (stat.ms.length > 20) stat.ms.shift(); return true; }
         if (r.status === 400 || r.status === 401 || r.status === 403) { set('ng'); return false; } // 決まりに合わない書き込みは、くり返しても通らない
-      } catch (e) {}
-      await wait(400 * (i + 1));
+      } catch (e) {} finally { clearTimeout(t); }
+      stat.again++;
+      await wait(Math.min(1500, 200 * (i + 1)));
     }
     return false;
   }
 
   function makeConn(id, out, inn) {
     const on = { open: [], data: [], close: [], error: [] }, fire = (k, x) => on[k].slice().forEach(f => f(x));
-    let sent = 0, got = 0, line = Promise.resolve(), pulsing = false, late = new Map();
+    let sent = 0, got = 0, line = Promise.resolve(), pulsing = false, heard = false, lastP = null, late = new Map();
     const c = {
       relay: true, id, open: host, on: (k, f) => { on[k].push(f); },
       send(m) {
         if (!c.open) return;
-        if (m.t === 'ping') { if (pulsing) return; pulsing = true; line = line.then(() => write(`${out}/p`, { '.sv': 'timestamp' })).then(() => { pulsing = false; }); return; }
-        const n = ++sent, s = JSON.stringify(m); // 順番どおりに届くよう、1つずつ書く
-        line = line.then(() => write(`${out}/${key(n)}`, s)).then(ok => { if (!ok && c.open) c.drop(); });
+        if (m.t === 'ping') { if (pulsing) return; pulsing = true; const p = () => write(`${out}/p`, { '.sv': 'timestamp' }, 1); (heard ? p() : line = line.then(p)).then(() => { pulsing = false; }); return; }
+        // 番号を付けて送り、受け取る側が番号順に並べ直す。1つが遅れても、ほかの手は止めない。
+        // 相手から何か届くまでは（あいさつが先に着く必要があるので）1つずつ書く
+        const n = ++sent, s = JSON.stringify(m), w = () => write(`${out}/${key(n)}`, s);
+        const job = heard ? w() : line.then(w); line = Promise.all([line, job]).then(r => r[1]);
+        job.then(ok => { if (!ok && c.open) c.drop(); });
       },
       ready() { if (!c.open) { c.open = true; fire('open'); } },
       take(k, v) { // 相手から届いたもの
         if (v == null) return;
+        // 聞き直すと前のしるしがもう一度届く。時刻が変わっていなければ、新しい声とは数えない
+        if (k === 'p') { if (v === lastP) return; lastP = v; }
+        heard = true;
         if (k === 'p') return fire('data', { t: 'ping' });
         if (k === key(999999)) return c.drop(true); // 作った側が開き直していて、入り直しが必要
         const n = +k.slice(1); del(`${inn}/${k}`);
         if (!(n > got) || typeof v !== 'string') return;
         late.set(n, v);
-        // 途中から聞き始めたとき（ページを開き直した側）は、前の番号を待たない
-        if (!got) got = Math.min(...late.keys()) - 1;
+        // 番号はいつも1から。先に着いた手は、前の番号（最初のあいさつなど）が届くまで待たせる
         while (late.has(got + 1)) {
           const s = late.get(++got); late.delete(got);
           let m; try { m = JSON.parse(s); } catch (e) { continue; }
@@ -79,7 +88,7 @@ export function openRelay({ room, host, onConn, onState }) {
     const h = held.get(id) || {}; held.set(id, h); if (k !== 'p') h[k] = v;
     if (first) return; // 前の対戦の残りかもしれないので、相手が今いるとわかるまで待つ
     held.delete(id);
-    if (!Object.keys(h).length) { // こちらが開き直して、前のあいさつを知らない → 入り直してもらう
+    if (!Object.values(h).some(x => typeof x === 'string' && x.includes('"t":"hello"'))) { // こちらが開き直して、前のあいさつを知らない → 入り直してもらう
       done.add(id); write(`out/${id}/${key(999999)}`, JSON.stringify({ t: 'end' })); setTimeout(() => { del(`in/${id}`); del(`out/${id}`); }, 4000); return;
     }
     c = makeConn(id, `out/${id}`, `in/${id}`); onConn(c);
@@ -115,6 +124,8 @@ export function openRelay({ room, host, onConn, onState }) {
   else addEventListener('pagehide', bye);
   return {
     state: () => state,
+    /** 届くまでの時間（最近の真ん中の値）と、送り直した回数 */
+    speed: () => { const m = stat.ms.slice().sort((a, b) => a - b); return m.length ? `${m[m.length >> 1]}ms（最大${m[m.length - 1]}）・再送${stat.again}` : '−'; },
     /** 入る側：作った側へつなぐ。もうつないでいれば何もしない */
     connect() {
       if (shut || (cur && !cur.gone)) return null;
