@@ -70,3 +70,8 @@ test('キーカード：位置がコードに入り、読むと face で戻る�
   assert.equal(decodeDeck(encodeDeck({ name: 'x', cards: TEMPLATES[0].cards, face: 2 })).face, 2);
   assert.equal(keyIndex({ cards: TEMPLATES[0].cards, face: 99 }), -1);
 });
+
+test('デッキコード：反射の「ターン終了」も残る', () => {
+  const c = A('', { ...T('refl'), stop: true }), b = decodeDeck(encodeDeck({ name: 'x', cards: [c, A('', T('refl'))] })).cards;
+  assert.deepEqual(b.map(x => !!x.texts[0].stop), [true, false]); assert.equal(b[0].name, '反射・終了');
+});

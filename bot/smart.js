@@ -1,12 +1,12 @@
 // 先読みするbot（難易度「ふつう」）。
-// 自分の番の「何を使うか／ターンエンドか」と、誘発の「使うか（どのテキストで）」の場面で、
+// 自分の番の「何を使うか／ターンエンドか」と、誘発・反射の「使うか（どのテキストで）」、守りの「防ぐか」の場面で、
 // 候補の手をひとつずつ試し、その後を bot.js の単純なbotどうしで最後まで対戦させて、一番勝てる手を選ぶ（モンテカルロ法）。
 //   自分の山札は知っている（自分で組んだデッキなので並び順も分かる）。
 //   相手の手札と山札は見えないので、相手の見えたカード（墓地・除外・場）から、ありえそうな中身を作って試す。
-// 「つよい」「最強」（nav.js）も、誘発を使うかどうかはここで決める。「最強」だけは相手の手札・山札も見える。
+// 「つよい」「最強」（nav.js）も、誘発・反射・守りを使うかどうかはここで決める。「最強」だけは相手の手札・山札も見える。
 // コストの払い方や対象の選び方など細かい判断は、bot.js と同じ考え方を使う。
-import { actor, me, opp, fireIdx, trigIdx, nowCost, canPay, canTrigger, tryPlay, endTurn, useTrigger, useBlock, hooks } from '../engine/game.js';
-import { botStep } from './bot.js';
+import { actor, me, opp, fireIdx, trigIdx, nowCost, canPay, canTrigger, tryPlay, endTurn, useTrigger, useBlock, useReflect, reflIdx, hooks } from '../engine/game.js';
+import { botStep, decideReflect } from './bot.js';
 import { TEMPLATES } from '../engine/templates.js';
 
 export const LEVELS = {
@@ -36,6 +36,7 @@ function candidates(g) {
     return out;
   }
   if (pd && pd.kind === 'block') return [{ kind: 'blockN' }, { kind: 'blockY' }];
+  if (pd && pd.kind === 'reflect') return [{ kind: 'reflN' }, ...pd.alts.flatMap(x => reflIdx(P, g.res[g.res.length - 1], x.stop).map(i => ({ kind: 'reflY', i, uid: x.uid })))];
   const out = [{ kind: 'end' }], seen = new Set();
   for (const z of ['hand', 'grave']) for (const c of P[z]) {
     if (!canPay(P, c, z)) continue;
@@ -58,6 +59,12 @@ function apply(g, a) {
   if (a.kind === 'blockN' || a.kind === 'blockY') return useBlock(g, a.kind === 'blockY');
   if (a.kind === 'trigN') return useTrigger(g, false);
   if (a.kind === 'trigY') { g.botPlan = { uid: g.pending.uid, S: a.S }; return useTrigger(g, true); }
+  if (a.kind === 'reflN') return useReflect(g, false);
+  if (a.kind === 'reflY') { // 跳ね返すテキストの選択とコストの支払いまで進める
+    g.botPlan = { uid: a.uid, S: [a.i] }; useReflect(g, true, a.uid);
+    let k = 0; while (g.pending && g.pending.reflect && k++ < 5) botStep(g);
+    return;
+  }
   g.botPlan = { uid: a.uid, S: a.S || [] };
   g.botActs = (g.botActs || 0) + 1;
   tryPlay(g, a.z, a.uid);
@@ -96,20 +103,22 @@ export function smartStep(g, level = 'normal') {
   const L = LEVELS[level];
   if (!L || !L.samples || g.winner != null) return botStep(g);
   const pd = g.pending;
-  if (pd && pd.kind !== 'trigger' && pd.kind !== 'block') return botStep(g); // 細かい選択は bot.js と同じ
+  if (pd && !['trigger', 'block', 'reflect'].includes(pd.kind)) return botStep(g); // 細かい選択は bot.js と同じ
   if (!pd && (g.botActs || 0) > 40) return endTurn(g);
   const who = actor(g), cs = candidates(g);
   if (cs.length === 1) return apply(g, cs[0]);
   // すぐ勝てる手があれば、試すまでもなくそれを打つ
   const saved0 = { ...hooks }; hooks.save = null; hooks.notify = null;
   let win = null;
-  try { for (const a of cs) { if (a.kind === 'end' || a.kind === 'trigN') continue; const s = clone(g); s.rng = rngOf(1); apply(s, a); let k = 0; while (s.winner == null && s.pending && actor(s) === who && k++ < 10) botStep(s); if (s.winner === who) { win = a; break; } } }
+  try { for (const a of cs) { if (['end', 'trigN', 'reflN'].includes(a.kind)) continue; const s = clone(g); s.rng = rngOf(1); apply(s, a); let k = 0; while (s.winner == null && s.pending && actor(s) === who && k++ < 10) botStep(s); if (s.winner === who) { win = a; break; } } }
   finally { Object.assign(hooks, saved0); }
   if (win) return apply(g, win);
   const saved = { ...hooks }; hooks.save = null; hooks.notify = null; // 試しの対戦では画面に触らない
   let best = null;
+  // 反射は、ふだんは bot.js の考え方で決めておき、試しの対戦ではっきり良いときだけ変える（試しの続きは単純なbotなので、小さな差は当てにならない）
+  const refl = pd && pd.kind === 'reflect', b0 = refl && decideReflect(g, pd), usual = a => refl && (b0 ? a.kind === 'reflY' && a.i === b0.i && a.uid === b0.uid : a.kind === 'reflN');
   try {
-    const seeds = Array.from({ length: L.samples }, (_, k) => 7919 * (k + 1) + g.turn * 31);
+    const seeds = Array.from({ length: L.samples * (refl ? 2 : 1) }, (_, k) => 7919 * (k + 1) + g.turn * 31);
     for (const a of cs) {
       let sum = 0;
       for (const sd of seeds) {
@@ -117,9 +126,10 @@ export function smartStep(g, level = 'normal') {
         if (L.hidden) determinize(s, who, rngOf(sd + 1), L.hidden);
         apply(s, a);
         sum += playout(s, who, L.horizon);
+        if (refl) sum += Math.max(-1, Math.min(1, (s.ps[who].deck.length - s.ps[1 - who].deck.length) / 12)) * 0.5; // 負けるにしても、差が小さいほうがよい
       }
       // 同じくらいなら、ターンエンドより行動を、誘発を見送るより使うほうを選ぶ
-      const v = sum / seeds.length + (a.kind === 'end' || a.kind === 'trigN' ? -0.001 : 0);
+      const v = sum / seeds.length + (a.kind === 'end' || a.kind === 'trigN' ? -0.001 : 0) + (usual(a) ? 0.12 : 0);
       if (!best || v > best.v) best = { a, v };
     }
   } finally { Object.assign(hooks, saved); }

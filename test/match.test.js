@@ -8,13 +8,14 @@ import { makeMatch, createMatch, applyAct, matchKey, replay, codeProblem, other 
 
 const rng = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const pickN = (xs, n, r) => { xs = xs.slice(); const o = []; while (o.length < n) o.push(xs.splice(Math.floor(r() * xs.length), 1)[0]); return o; };
+let stops = 0;
 // 今できる手から適当に1つ選ぶ
 function randomAct(g, r) {
   const seat = actor(g), pd = g.pending, p = g.ps[seat];
   if (pd) {
     if (pd.kind === 'trigger') return { k: 'trig', yes: r() < 0.7 };
     if (pd.kind === 'block') return { k: 'block', yes: r() < 0.7 };
-    if (pd.kind === 'reflect') return { k: 'refl', yes: r() < 0.7 };
+    if (pd.kind === 'reflect') { const a = pd.alts[Math.floor(r() * pd.alts.length)]; if (a.stop) stops++; return { k: 'refl', yes: r() < 0.7, stop: a.stop }; }
     if (pd.kind === 'texts') { const on = pd.single ? pickN(pd.fi, 1, r) : pd.fi.filter(() => r() < 0.7); return r() < 0.1 && canCancel(pd) ? { k: 'cancel' } : { k: 'texts', on: on.length ? on : pd.fi.slice(0, 1) }; }
     if (canCancel(pd) && r() < 0.1) return { k: 'cancel' };
     return { k: 'pick', sel: pickN(pendingItems(g).map(c => c.uid), pd.need, r) };
@@ -23,7 +24,7 @@ function randomAct(g, r) {
   return can.length && r() < 0.8 ? can[Math.floor(r() * can.length)] : { k: 'end' };
 }
 // テンプレートの一部を反射と金の場に替えて、反射の手も通るようにする
-const code = i => { const t = TEMPLATES[i % TEMPLATES.length]; return encodeDeck({ ...t, cards: t.cards.map((c, k) => k % 6 === 5 ? A('', T('refl')) : k % 9 === 2 ? F(4) : c) }); };
+const code = i => { const t = TEMPLATES[i % TEMPLATES.length]; return encodeDeck({ ...t, cards: t.cards.map((c, k) => k % 6 === 5 ? A('', { ...T('refl'), ...(k % 12 === 5 ? { stop: true } : {}) }) : k % 9 === 2 ? F(4) : c) }); };
 
 test('フレンド戦：同じ手を当てると、2台の盤面がずっと一致する', () => {
   const kinds = new Set(); let done = 0;
@@ -41,7 +42,7 @@ test('フレンド戦：同じ手を当てると、2台の盤面がずっと一�
     if (isOver(G.h)) { done++; assert.equal(G.h.winner, 1 - G.g.winner); }
     for (const x of ['h', 'g']) assert.equal(matchKey(replay(m, x, acts), x), matchKey(G[x], x));
   }
-  assert.ok(done > 150); assert.deepEqual([...kinds].sort(), ['block', 'cancel', 'end', 'pick', 'play', 'refl', 'texts', 'trig']);
+  assert.ok(stops > 5, `ターン終了つきの反射 ${stops}回`); assert.ok(done > 150); assert.deepEqual([...kinds].sort(), ['block', 'cancel', 'end', 'pick', 'play', 'refl', 'texts', 'trig']);
 });
 
 test('フレンド戦：番でない人の手や、できない手は受け付けない', () => {

@@ -78,12 +78,12 @@ export function decideReflect(g, pd) {
   const P = g.ps[pd.who], O = g.ps[1 - pd.who], fr = g.res[g.res.length - 1];
   const lethal = fr.only.reduce((a, i) => a + deckDmg(fr.card.texts[i], P), 0) >= P.deck.length;
   let best = null;
-  for (const i of reflIdx(P, fr)) {
+  for (const { uid, stop } of pd.alts) for (const i of reflIdx(P, fr, stop)) {
     const t = fr.card.texts[i];
-    let s = textVal(t, O, P) + textVal(t, P, O) - reflCost(P, t) * 1.5 - 1.5;
+    let s = textVal(t, O, P) + textVal(t, P, O) - reflCost(P, stop) * 1.5 - 1.5 + (stop ? Math.min(5, O.hand.length) * 0.6 : 0); // 手札が多い相手ほど、ターンを終わらせる値打ちがある
     if (deckDmg(t, O) >= O.deck.length) s += 100; // 跳ね返せば勝ち
     if (lethal) s += 50 + deckDmg(t, P); // 受けたら負け
-    if (s > 1.5 && (!best || s > best.s)) best = { s, i };
+    if (s > 1.5 && (!best || s > best.s)) best = { s, i, uid };
   }
   return best;
 }
@@ -120,8 +120,8 @@ export function botStep(g) {
     if (pd.kind === 'block') return useBlock(g, blockWorth(g, pd) >= 2);
     if (pd.kind === 'reflect') {
       const b = decideReflect(g, pd);
-      if (b) g.botPlan = { uid: pd.uid, S: [b.i] };
-      return useReflect(g, !!b);
+      if (b) g.botPlan = { uid: b.uid, S: [b.i] };
+      return useReflect(g, !!b, b && b.uid);
     }
     if (pd.kind === 'texts') { const key = pd.trigger ? pd.card.uid : pd.uid; return chooseTexts(g, g.botPlan && g.botPlan.uid === key ? g.botPlan.S : pd.fi); }
     if (pd.kind === 'cost') {
