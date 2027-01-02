@@ -20,6 +20,17 @@ export function log(g, m) {
   else g.log.push({ t: g.turn, p: g.ps[g.cur].name, lines: [m] });
 }
 
+// 直前のログに「だれが・どのカードを・どう使ったか」を付ける（画面で相手の動きを見せるため。ルールには関係しない）
+// at〜end：その結果の行　d・a：使う前と終わった後の山札の枚数　on：反射や守りの相手になったカード
+function mark(g, who, kind, card, from, on) {
+  const e = g.log[g.log.length - 1]; if (!e || !card) return;
+  (e.ev = e.ev || []).push({ who, kind, card, ...(from ? { from } : {}), ...(on ? { on: on.uid, onName: on.name } : {}), at: e.lines.length, d: g.ps.map(p => p.deck.length) });
+}
+// カードの効果が終わったところで、記録を閉じる
+function unmark(g, card) {
+  for (const e of g.log.slice(-4)) for (const x of e.ev || []) if (x.end == null && (x.card.uid === card.uid && x.kind !== 'field' && x.kind !== 'abil' || x.on === card.uid)) { x.end = e.lines.length; x.a = g.ps.map(p => p.deck.length); }
+}
+
 /**
  * 対戦を始める。
  * seats: [{ deckName, cards, ctl: 'human' | 'bot', av: アイコン（省略可） }, …] の2人分
@@ -122,6 +133,7 @@ function startTurn(g) {
   g.drew = true; g.start = ['red', 'purple', 'draw'];
   runStart(g);
 }
+const abilCard = (p, k) => (p.field.find(f => !f.lock && f.card.fx === 'abil' && f.card.color === k) || {}).card;
 function runStart(g) {
   const p = me(g), o = opp(g);
   // 相手の山札を1枚動かす。誘発の判断を待つなら true
@@ -129,9 +141,9 @@ function runStart(g) {
   while (g.start.length && g.winner == null) {
     const s = g.start.shift();
     if (s === 'red' && fxOn(p, 'abil', 1) && o.deck.length) {
-      log(g, '赤の場の能力'); if (hit({ why: 'mill', to: 'grave' })) return;
+      log(g, '赤の場の能力'); mark(g, g.cur, 'abil', abilCard(p, 1)); if (hit({ why: 'mill', to: 'grave' })) return;
     } else if (s === 'purple' && fxOn(p, 'abil', 2)) {
-      log(g, '紫の場の能力');
+      log(g, '紫の場の能力'); mark(g, g.cur, 'abil', abilCard(p, 2));
       if (o.grave.length) { const c = o.grave.shift(); o.exile.push(c); log(g, `  ${o.name}の墓地の一番古い「${c.name}」を除外`); }
       else if (o.deck.length && hit({ why: 'bexile', to: 'exile', from: 'bottom' })) return;
     } else if (s === 'draw' && p.deck.length) {
@@ -178,6 +190,7 @@ function doPlay(g, z, u, costs, only) {
     p.hand = p.hand.filter(c => !costs.includes(c.uid)); p.grave.push(...m);
     log(g, `  コストとして${m.map(c => c.name).join('、')}を墓地へ`);
   }
+  mark(g, g.cur, card.type === 'field' ? 'field' : 'play', card, z);
   if (card.type === 'field') { p.field.push({ card, lock: null }); return; }
   pushFrame(g, card, g.cur, only || fireIdx(p, card));
   if (!askBlock(g) && !askReflect(g)) resolve(g);
@@ -199,7 +212,7 @@ export function useBlock(g, yes) {
   save(g);
   const P = g.ps[pd.who], f = guards(P).sort((a, b) => fieldColors(a.card).length - fieldColors(b.card).length)[0];
   f.lock = { exp: g.turn }; topFrame(g).blocked = true; g.blockN = (g.blockN || 0) + 1;
-  log(g, `  ${P.name}の「${f.card.name}」が防いだ`);
+  log(g, `  ${P.name}の「${f.card.name}」が防いだ`); mark(g, pd.who, 'block', f.card, null, pd.card);
   resolve(g);
 }
 // ---- 反射：相手の番に、相手が攻撃カードを使ったとき（効果が出る前）、手札から使う ----
@@ -259,7 +272,7 @@ function resolveStack(g) {
       if ((rf ? effect(g, t, fr, o, p, true) : effect(g, t, fr, p, o)) === 'wait') return;
       continue;
     }
-    p.exile.push(fr.card); g.res.pop();
+    p.exile.push(fr.card); g.res.pop(); unmark(g, fr.card);
   }
   g.res = null;
   checkLO(g);
@@ -343,6 +356,7 @@ export function confirmPick(g) {
     const P = g.ps[pd.who], m = P.hand.filter(c => pd.sel.includes(c.uid));
     P.hand = P.hand.filter(c => !pd.sel.includes(c.uid)); P.grave.push(...m);
     log(g, `  コストとして${m.map(c => c.name).join('、')}を墓地へ`);
+    mark(g, pd.who, 'trig', pd.card);
     pushFrame(g, pd.card, pd.who, pd.only); return resolve(g);
   }
   if (pd.kind === 'cost' && pd.reflect) {
@@ -350,7 +364,7 @@ export function confirmPick(g) {
     const P = g.ps[pd.who], c = P.hand.find(x => x.uid === pd.uid), m = P.hand.filter(x => pd.sel.includes(x.uid));
     P.hand = P.hand.filter(x => x !== c && !m.includes(x)); P.grave.push(...m); P.exile.push(c);
     topFrame(g).rf = pd.i; g.reflN = (g.reflN || 0) + 1;
-    log(g, `  ${P.name}が「${c.name}」を使用`); log(g, `  コストとして${m.map(x => x.name).join('、')}を墓地へ`);
+    log(g, `  ${P.name}が「${c.name}」を使用`); log(g, `  コストとして${m.map(x => x.name).join('、')}を墓地へ`); mark(g, pd.who, 'refl', c, null, pd.card);
     return resolve(g);
   }
   if (pd.kind === 'cost') { g.pending = null; return doPlay(g, pd.zone, pd.uid, pd.sel, pd.only); }

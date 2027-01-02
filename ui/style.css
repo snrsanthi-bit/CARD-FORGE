@@ -49,7 +49,6 @@ button.primary{background:linear-gradient(110deg,#c29653,#f1d69c,#d7ae69);border
 .logtitle span:before{content:"THE LEDGER";display:block;font:calc(11px*var(--fs)) Georgia;letter-spacing:.2em;margin-bottom:4px}
 .entry{border:0;border-bottom:1px solid var(--line);padding-left:0}
 .entry b{font: bold calc(13px*var(--fs)) var(--serif);color:var(--gold);letter-spacing:.08em;margin-bottom:6px}
-.legend{line-height:2.4}
 .light .side{background:radial-gradient(ellipse,#934351,#481823)}
 .light .resource{background:#38151c}.light .side .empty{color:#d9b98f}
 .light .slot.sel,.light .chips button.current{background:#faedcc}
@@ -62,7 +61,6 @@ main{display:block}
 .cardtitle span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .toast{pointer-events:none;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--gold);color:#1d211d;padding:10px 16px;border-radius:4px;z-index:30;font-weight:700;box-shadow:0 8px 30px #0008}
 textarea.nameinput{font:calc(12px*var(--fs))/1.4 ui-monospace,Menlo,monospace;resize:vertical}
-.legend details summary{cursor:pointer;color:var(--gold);line-height:2}
 .slot button{flex:none}
 .modalrow.faded{opacity:.5}
 .modalfoot .flex{flex-wrap:nowrap}
@@ -258,3 +256,28 @@ button.link{background:none;border:0;padding:2px 0;color:var(--gold);text-decora
 .deckdel:focus-visible,.deckdel.holding{border-color:#e0564c;color:#ff9a8f;background:#3a1513}.deckdel.holding{color:#fff}
 @media (hover:hover){.deckdel:hover{border-color:#e0564c;color:#ff9a8f;background:#3a1513}.deckdel.holding:hover{color:#fff}}
 .deckempty{margin:0;padding:20px;border:1px dashed var(--line);border-radius:6px;color:var(--dim);line-height:1.6}
+
+/* ---- 相手が使ったカードの表示（ui/recap.js） ---- */
+#cut:empty{display:none}#cut{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;cursor:pointer;background:radial-gradient(ellipse at center,#0009,#0003 60%,transparent)}
+.cutting .modalback,.cutting .clubFx.cinema,.cutting .toast{visibility:hidden}
+.cutcard{width:min(520px,calc(100vw - 24px));padding:12px 18px 10px;color:#f7edd9;background:linear-gradient(125deg,#331821,#171111);border:1px solid #d9b675;border-top:4px solid #d9b675;box-shadow:0 18px 60px #000c;animation:cutin .2s cubic-bezier(.2,.7,.3,1)}
+@keyframes cutin{from{opacity:0;transform:translateY(-14px) scale(.94)}}
+@media (prefers-reduced-motion:reduce){.cutcard{animation:none}}
+.cuthead{font:700 calc(15px*var(--fs)) var(--serif);color:#f2ce89;margin-bottom:8px}
+.cutcard .recapitem>div>.subtitle{display:none}
+.recapitem{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+.recapitem .card{--card:calc(150px*var(--fs));width:var(--card);min-width:0;height:calc(var(--card)*1.42)!important;max-height:none!important;pointer-events:none}
+.recapitem b{font:700 calc(19px*var(--fs)) var(--serif)}
+.recapitem ul{margin:6px 0 0;padding:0;list-style:none;font-size:calc(14px*var(--fs));line-height:1.5}
+.cutlife{margin:8px 0 0;font-size:calc(14px*var(--fs))}.cutlife s{text-decoration:none;opacity:.75;font:700 calc(20px*var(--fs)) var(--serif)}.cutlife strong{font:700 calc(28px*var(--fs)) var(--serif);color:#ff8d7d}
+.cutnext{margin-top:6px;text-align:right;font-size:calc(12px*var(--fs));opacity:.75}
+.recaplist{display:grid;gap:12px}.recaplist .recapitem{padding-bottom:12px;border-bottom:1px solid var(--line)}.recaplist .recapitem .card{--card:calc(84px*var(--fs))}
+.recapbtn{display:flex;align-items:center;gap:8px;min-width:0;text-align:left;overflow:hidden}.recapbtn small{flex:none;color:var(--gold)}.recapbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board{grid-template-columns:minmax(0,1fr)}.actions{min-width:0}.actions .recapbtn{flex:1 1 0;width:0;min-width:120px}
+.recapon{margin-top:4px;font-size:calc(13px*var(--fs));color:var(--gold)}
+/* ログの下の「相手の動き」（PC） */
+.recapside{flex:none;display:flex;flex-direction:column;max-height:46%;min-height:0;border-top:1px solid #8a6b45;background:#0003}
+.recaphead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px 4px;color:var(--gold);font-family:var(--serif)}.recaphead button{padding:2px 8px;font-size:calc(11px*var(--fs))}
+.recapscroll{display:flex;flex-direction:column-reverse;gap:6px;min-height:0;overflow:auto;padding:4px 12px 12px;scrollbar-width:thin}.recapscroll>p{margin:0}
+.recapline{flex:none;padding:1px 0 1px 9px;border-left:3px solid #8a6b45;font-size:calc(12.5px*var(--fs));line-height:1.5}.recapline b{font-size:calc(13.5px*var(--fs))}.recapline small{margin-left:6px;color:var(--gold)}
+.recapline.k-refl{border-color:#d8433b}.recapline.k-trig{border-color:#a06be0}.recapline.k-block{border-color:#3f8fe0}
