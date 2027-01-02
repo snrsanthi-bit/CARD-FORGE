@@ -546,13 +546,19 @@ function editModalH(){
 // 作り直しても、開いていた欄のスクロール位置は変えない（別のカードや欄に移ったら先頭から。一覧だけは戻っても覚えておく）
 const scrolls={};let scrollKey='';
 const paneKey=p=>p.dataset.p==='edit'?`edit:${S.edit}:${S.sel}`:p.dataset.p==='list'?`list:${S.edit}`:p.dataset.p;
+// 横に並ぶカード：同じ並びのままなら、選んだあとも見ていた場所から動かさない（盤面は場所ごと、確認画面は中身が同じとき）
+const rows=()=>[...document.querySelectorAll('.cards')].map((e,i)=>{const m=e.closest('.modal');return[m?'m:'+[...e.querySelectorAll('[data-u]')].map(c=>c.dataset.u):G?`b:${i}`:'',e,m]}).filter(x=>x[0]);
+let rowsOf=null;
 function render(){
+ const was=new Map(rowsOf===G&&G?rows().map(([k,e,m])=>[k,[e.scrollLeft,m?m.scrollTop:0]]):[]);
  if(S.view!=='play')S.deckView=S.view;
  document.querySelectorAll('.pane[data-p]').forEach(p=>{scrolls[p.dataset.key]=p.scrollTop});
  document.body.classList.toggle('light',!!S.light);document.body.classList.toggle('inplay',S.view==='play'&&!!G);document.body.classList.toggle('rot90',turned());document.body.classList.toggle('land',LOW.matches||turned());
  const body=(S.view==='decks'?decksH()+editModalH():S.view==='edit'?editH()+editModalH():playH()+playModalH())+commonModalH()+(S.rules?rulesH():'');
  document.getElementById('root').innerHTML=headerH()+'<main>'+body+'</main>'+(S.rules?'':coachH())+(friend.broken()&&S.modal!=='room'?`<button type="button" class="netbar" data-a="openM" data-v="room" role="status">${esc(friend.status())}</button>`:'')+(S.msg?`<div class="toast" role="status">${esc(S.msg)}</div>`:'');
  document.querySelectorAll('.pane[data-p]').forEach(p=>{p.dataset.key=paneKey(p);p.scrollTop=scrolls[p.dataset.key]||0});
+ if(was.size)for(const[k,e,m]of rows()){const w=was.get(k);if(!w)continue;if(w[0])e.scrollLeft=w[0];if(m&&w[1])m.scrollTop=w[1]}
+ rowsOf=G;
  paint(G, S.view === 'play'); // 先に描く：ターンの切り替わりが出ているかを、次の2つが見る
  syncRecap(G,S.view==='play'&&!S.tut);schedule();friend.title(!!G&&!!G.net&&G.winner==null&&actor(G)===0);
  tutAfterRender();
