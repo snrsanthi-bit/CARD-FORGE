@@ -1,0 +1,32 @@
+/* 反射・誘発・守りの帯の演出（ui/recap.js）。もとの案：CARD FORGE / REFLECT（cutin.css）
+   大きさは画面ではなく #cut の枠を基準にする（cqw・cqh）。スマホを横向きに固定したときも崩れないように */
+#cut{container-type:size}
+#cut:has(.cutin){place-items:center;padding:0;background:#040102aa;animation:cfFade .2s both}
+.cutin{--glow:#a5303e;--mid:#470e18;--dark:#27090e;--edge:#100708;
+ position:relative;isolation:isolate;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:5cqw;
+ width:100%;min-height:34cqh;padding:14px 4cqw;color:#f5e8cc;text-align:center;font-family:Georgia,var(--serif);
+ background:linear-gradient(145deg,transparent 12%,color-mix(in srgb,var(--glow) 22%,transparent) 16%,transparent 20% 73%,color-mix(in srgb,var(--glow) 22%,transparent) 78%,transparent 82%),linear-gradient(105deg,var(--edge),var(--mid) 35%,var(--dark) 65%,var(--edge));
+ border-block:1px solid #d8b475;box-shadow:0 0 60px #000c,inset 0 0 60px #0007;animation:cfBand .32s cubic-bezier(.16,1,.3,1) both}
+.cutin.k-trig{--glow:#8d5cc4;--mid:#33144f;--dark:#1c0c2c;--edge:#0c0712}
+.cutin.k-block{--glow:#3f7fc4;--mid:#0f2c52;--dark:#0a1a30;--edge:#060b14}
+.cutin::before,.cutin::after{content:"";position:absolute;pointer-events:none;z-index:-1}
+.cutin::before{inset:6px 0;border-block:1px solid #d8b47599;background:radial-gradient(circle at 18% 45%,#e7c980 0,transparent 1.6px) 0 0/127px 83px,radial-gradient(circle at 67% 70%,#ffd98099 0,transparent 1.2px) 0 0/89px 61px}
+.cutin::after{inset:0;background:linear-gradient(110deg,transparent 42%,#ffe6a532 50%,transparent 58%) 100% 0/250% 100%;animation:cfShine 1s ease-out both}
+.cutin-card{flex:none;transform:rotate(-8deg);filter:drop-shadow(0 12px 15px #000b);animation:cfCard .42s ease-out both}
+.cutin-card .card{--card:clamp(104px,min(21cqw,25cqh),190px);width:var(--card);min-width:0;height:calc(var(--card)*1.45)!important;max-height:none!important;pointer-events:none}
+.cutin-content{min-width:0;text-wrap:balance}
+.cutin-title{margin:0;padding-left:.1em;font:italic min(9cqw,16cqh,118px)/1 "Times New Roman",var(--serif);letter-spacing:.1em;color:#e6bd72;background:linear-gradient(#fff2cf,#d6ad64 60%,#987035);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.cutin-subtitle{display:flex;align-items:center;justify-content:center;gap:.8em;letter-spacing:.3em;font-size:clamp(16px,2cqw,28px);color:#e3c48a;margin:1cqh 0}
+.cutin-subtitle::before,.cutin-subtitle::after{content:"";height:1px;width:22%;background:#d8b475}.cutin-subtitle span{margin-right:-.3em;white-space:nowrap}
+.cutin-description{margin:0;font-size:clamp(calc(14px*var(--fs)),1.5cqw,22px);line-height:1.5}
+.cutin-description+.cutin-description{margin-top:2px;font-size:clamp(calc(13px*var(--fs)),1.2cqw,18px);opacity:.9}
+.cutin .cutlife{margin-top:4px;font-size:clamp(calc(14px*var(--fs)),1.4cqw,20px)}
+.cutin-skip{position:absolute;right:3cqw;bottom:12px;font-size:11px;letter-spacing:.1em;color:#d8b475}
+@container (max-width:650px) or (max-height:500px){.cutin{padding-block:22px 32px}.cutin-title{font-size:min(10.5cqw,16cqh)}}
+@keyframes cfFade{from{opacity:0}}
+@keyframes cfBand{from{opacity:0;transform:scaleY(.06)}}
+@keyframes cfCard{from{opacity:0;transform:translateX(-120px) rotate(-24deg)}}
+@keyframes cfShine{to{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){#cut:has(.cutin),.cutin,.cutin-card,.cutin::after{animation:none}}
+/* ふつうのカードの表示も、同じ色合いにそろえる */
+.cutcard{background:linear-gradient(105deg,#1a0a0c,#3d0d16 40%,#22080d);border:1px solid #d8b475;border-top-width:1px;outline:1px solid #d8b47566;outline-offset:-6px}

@@ -64,7 +64,7 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .side>[data-a=end]{justify-self:end;width:46%;min-height:48px;font:800 min(calc(18px*var(--fs)),5.4vw) var(--serif);white-space:nowrap;padding:4px 6px;border:4px double #826032;background:linear-gradient(125deg,#c08a37,#ffedac,#dda649);box-shadow:0 4px 8px #110604;letter-spacing:.03em}
 .logpanel{display:none}
 .showlog .logpanel{display:flex;position:fixed;z-index:15;left:6px;right:6px;top:50px;height:62%;box-shadow:0 20px 60px #000}
-.logpanel .legend{display:none}.logtitle{padding:8px 12px}.logtitle button{min-width:44px;min-height:40px}
+.logtitle{padding:8px 12px}.logtitle button{min-width:44px;min-height:40px}
 
 /* ---- 横（左に相手、右に自分。上の列は1行） ---- */
 .land.inplay header{display:flex;min-height:42px;padding:0 6px}
@@ -87,7 +87,8 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 /* 盤面の幅に合わせて、名前と数字の列に色の数まで収める */
 .side{container:side/inline-size}
 @container side (max-width:370px){.stats{gap:4px}.resources{gap:3px}.resource{padding:3px 6px}.handcount b{margin-left:3px}.life>div:last-child{gap:4px}}
-@container side (max-width:335px){.identity:has(.botbadge) .avatar{display:none}.resource{padding:2px 4px;gap:2px}.botbadge{font-size:10px;padding:2px 4px}}
+/* 「BOT・ふつう」が山札の字に重ならないように、狭いときは相手のアイコンを省く */
+@container side (max-width:400px){.identity:has(.botbadge) .avatar{display:none}.resource{padding:2px 4px;gap:2px}.botbadge{font-size:10px;padding:2px 4px}}
 @container side (max-width:260px){.stats{gap:3px}.resources{gap:1px}.resource{border:0;background:none;padding:0 1px}.stats .life strong{font-size:22px}.handcount b{font-size:16px}.handcount,.life .subtitle:before{font-size:11px}.side .stats .resource b{font-size:13px}}
 
 /* ---- デッキ編集（一覧・編集・確認を1画面ずつ） ---- */
@@ -143,3 +144,11 @@ body:not(.land) #root:has(.coach) .modal>.modalfoot{position:sticky;bottom:-16px
 .deckcard{padding:11px;gap:12px}.deckcard .card{width:calc(78px*var(--fs));min-height:calc(117px*var(--fs))}.deckcard .card .effects{display:none}.deckcard .card .cardtitle{font-size:calc(11px*var(--fs));padding:5px 6px}
 .deckinfo .flex{gap:6px}.deckinfo .flex button{min-height:44px;padding:6px 9px}button.link{min-height:36px}
 .land .deckgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+
+/* ---- 相手が使ったカードの表示：縦は相手の盤面の上に出し、自分の山札が見えるようにする ---- */
+#cut{place-items:start center;padding-top:96px}.cutcard{padding:8px 12px}.cutcard .recapitem{gap:12px}.cutcard .recapitem .card{--card:96px}
+.board:has(.recapbtn){grid-template-rows:minmax(0,2fr) 32px minmax(0,3fr)}
+.board>.recapbtn{min-height:0;height:32px;padding:0 12px;font-size:calc(13px*var(--fs));color:#f7edd9;background:#211815;border-color:#7d6240}
+.land #cut{place-items:center;padding-top:42px}
+.rot90 #cut{inset:auto;top:0;left:100dvw;width:100dvh;height:100dvw;transform:rotate(90deg);transform-origin:0 0}
+.land .board:has(.recapbtn){grid-template-rows:28px minmax(0,1fr)}.land .board>.recapbtn{grid-row:1;grid-column:1/3;height:28px}.land .board>.side{grid-row:2}
