@@ -2,6 +2,7 @@
 //   controls()：ヘッダーに置く「演出／効果音／Jazz／音量」のボタン
 //   paint(game, playing)：render のたびに呼ぶ。前回からの変化（山札の増減・場・除外・ロック・誘発・勝敗）に演出を付ける
 // 演出は「視差効果を減らす」設定のときは出さない。音は最初のクリックで有効になる（ブラウザの自動再生の制限のため）。
+import { viewer } from './recap.js';
 import { makeCue } from './cues.js';
 var gold = "#ffdb88";
 var blue = "#83deff";
@@ -171,6 +172,7 @@ function floatAt(node, color, frames, duration, text = "", banner = false) {
   const effect2 = animate(el, frames, duration);
   if (effect2) effect2.onfinish = effect2.oncancel = () => el.remove();
   else el.remove();
+  return el;
 }
 function burst(node, color, count = 16, inward = false) {
   if (!allowed() || !node) return;
@@ -186,21 +188,25 @@ function burst(node, color, count = 16, inward = false) {
 // ターンの切り替わり。出ている間は、BOTの行動と次のカットインを待たせる（turnWait が残り時間）
 var TURN_MS = 1500, turnUntil = 0;
 export const turnWait = () => Math.max(0, turnUntil - performance.now());
-function turnCut(node, text, color) {
-  floatAt(node, color, [
-    { transform: "translate(-50%,-50%) scale(.7)", opacity: 0 },
-    { transform: "translate(-50%,-50%) scale(1.06)", opacity: 1, offset: 0.1 },
-    { transform: "translate(-50%,-50%)", opacity: 1, offset: 0.16 },
-    { transform: "translate(-50%,-50%)", opacity: 1, offset: 0.84 },
-    { transform: "translate(-50%,-110%)", opacity: 0 }
-  ], TURN_MS, text, true);
+// 自分の番は明るい金で左から、相手の番は暗い紺で右から入る（2人で遊ぶときとBOT同士は、P1が金・P2が紺）
+function turnCut(node, name, turn, mine) {
+  const el = floatAt(node, "", [
+    { transform: `translate(calc(-50% ${mine ? "-" : "+"} 110px),-50%)`, opacity: 0 },
+    { transform: "translate(-50%,-50%)", opacity: 1, offset: 0.13 },
+    { transform: "translate(-50%,-50%)", opacity: 1, offset: 0.86 },
+    { transform: `translate(calc(-50% ${mine ? "+" : "-"} 70px),-50%)`, opacity: 0 }
+  ], TURN_MS, name, true);
+  if (!el) return;
+  el.classList.add("turncut", mine ? "mine" : "theirs");
+  const sub = document.createElement("small"); sub.textContent = "TURN " + turn; el.append(sub);
 }
 // 切り替わりの表示を出す。反射でターンが終わったときは、反射のカットインのあとに recap.js がもう一度呼ぶ
 export function turnAgain(game) {
   const board = document.querySelector(".board");
   if (!board || !game || game.winner != null) return;
   turnUntil = allowed() ? performance.now() + TURN_MS : 0;
-  turnCut(board.querySelector(".actions") || board, (game.net ? (game.cur ? "相手のターン" : "あなたのターン") : "P" + (game.cur + 1)) + "   /   TURN " + game.turn, gold);
+  const me = game.net ? 0 : viewer(game);
+  turnCut(board.querySelector(".actions") || board, me < 0 ? "PLAYER " + (game.cur + 1) + " のターン" : game.cur === me ? "あなたのターン" : "相手のターン", game.turn, me < 0 ? !game.cur : game.cur === me);
 }
 function callout(node, text, color, banner = false) {
   floatAt(node, color, [
