@@ -22,8 +22,10 @@ export const initRecap = x => { X = x; };
 /** 画面の前にいる人の席。1人で見ているときだけ（BOT同士と、1台で2人のときは -1） */
 export const viewer = g => { const h = g ? [0, 1].filter(i => g.ps[i].ctl !== 'bot') : []; return h.length === 1 ? h[0] : -1; };
 export const cutting = () => !!now || !!hold;
+// 「ターン終了」つきの反射か。切り替わりの表示より先に反射を見せ、そのあとで切り替わりを出す
+const ends = x => x.kind === 'refl' && x.card.texts.some(t => t.stop);
 // 最初の1枚は、ターンの切り替わりの表示が終わってから
-const start = () => { const w = X.wait(); if (!w) return next(); document.body.classList.add('holding'); hold = setTimeout(next, w); };
+const start = () => { const w = X.wait(); if (!w || queue.some(ends)) return next(); document.body.classList.add('holding'); hold = setTimeout(next, w); };
 
 // ログから、起きた順に取り出す。lines は、そのカードで起きたこと（コストの行は除く）
 export function events(g) {
@@ -51,7 +53,13 @@ const SHORT = { play: '', grave: '墓地から', field: '場へ', trig: '誘発'
 export const moveH = x => { const k = SHORT[x.kind === 'play' && x.from === 'grave' ? 'grave' : x.kind]; return `<div class="recapline k-${x.kind}"><b>${X.esc(x.card.name)}</b>${k ? `<small>${k}</small>` : ''}${[x.onName ? `あなたの「${x.onName}」を${x.kind === 'block' ? '防いだ' : '跳ね返した'}` : '', ...x.lines].filter(Boolean).map(l => `<div>${X.esc(l)}</div>`).join('')}</div>`; };
 
 function next() {
-  clearTimeout(timer); clearTimeout(hold); timer = hold = null; document.body.classList.remove('holding'); now = queue.shift() || null;
+  const was = now;
+  clearTimeout(timer); clearTimeout(hold); timer = hold = null; document.body.classList.remove('holding');
+  if (was && ends(was)) {
+    X.turn();
+    if (queue.length && X.wait()) { now = null; document.body.classList.remove('cutting'); box.innerHTML = ''; return start(); }
+  }
+  now = queue.shift() || null;
   document.body.classList.toggle('cutting', !!now);
   if (!now) { if (box) box.innerHTML = ''; X.done(); return; }
   since = performance.now();
@@ -61,7 +69,7 @@ function next() {
   if (!box) { box = document.createElement('div'); box.id = 'cut'; box.addEventListener('click', e => { e.stopPropagation(); skip(); }); document.body.append(box); }
   const hint = `${tap ? 'タップで次へ' : 'タップで飛ばす'}${queue.length ? `（あと${queue.length}）` : ''}`, band = BAND[now.kind];
   // カットインでは、結果のうち山札の増減は数字で出すので、それ以外の行だけを添える
-  if (band) box.innerHTML = `<div class="cutin k-${now.kind}${me ? ' mine' : ''}" role="status"><div class="cutin-card">${X.card(now.card)}</div><div class="cutin-content"><h2 class="cutin-title" aria-hidden="true">${band[0]}</h2><div class="cutin-subtitle"><span>${me ? 'あなた' : '相手'}の${band[1]}</span></div><p class="cutin-description">${X.esc(band[2](now, me))}</p>${now.lines.filter(l => !/^反射：/.test(l)).slice(0, 2).map(l => `<p class="cutin-description">${X.esc(l)}</p>`).join('')}${life}</div><span class="cutin-skip">${hint}</span></div>`;
+  if (band) box.innerHTML = `<div class="cutin k-${now.kind}${me ? ' mine' : ''}" role="status"><div class="cutin-card">${X.card(now.card)}</div><div class="cutin-content"><h2 class="cutin-title" aria-hidden="true">${band[0]}</h2><div class="cutin-subtitle"><span>${me ? 'あなた' : '相手'}の${band[1]}</span></div><p class="cutin-description">${X.esc(band[2](now, me))}</p>${now.lines.filter(l => !/^反射：/.test(l)).slice(0, 2).map(l => `<p class="cutin-description">${X.esc(l)}</p>`).join('')}${ends(now) ? `<p class="cutin-end">${me ? '相手' : 'あなた'}のターン終了</p>` : ''}${life}</div><span class="cutin-skip">${hint}</span></div>`;
   else box.innerHTML = `<div class="cutcard k-${now.kind}" role="status"><div class="cuthead">${now.kind === 'abil' ? '相手のターン開始：' : '相手が'}${titleOf(now)}</div>${itemH(now, life)}<div class="cutnext">${hint}</div></div>`;
   if (band) X.sound(now.kind);
   if (!tap) timer = setTimeout(next, band && me ? MINE : soft(now, v) ? SOFT : TIME[now.kind] || LONG);

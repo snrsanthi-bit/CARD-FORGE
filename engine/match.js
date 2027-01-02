@@ -32,7 +32,7 @@ export function createMatch(m, role) {
 }
 
 // ---- 打った手 ----
-// { k:'play', z, u } { k:'end' } { k:'trig', yes } { k:'refl', yes } { k:'block', yes } { k:'texts', on } { k:'pick', sel } { k:'cancel' }
+// { k:'play', z, u } { k:'end' } { k:'trig', yes } { k:'refl', yes, stop } { k:'block', yes } { k:'texts', on } { k:'pick', sel } { k:'cancel' }
 /** seat の人の手を当てる。今できない手なら何もせず false（相手から届いた手も、必ずここで確かめる） */
 export function applyAct(g, seat, a) {
   if (!a || g.winner != null || actor(g) !== seat) return false;
@@ -46,7 +46,7 @@ export function applyAct(g, seat, a) {
     }
     case 'end': if (pd || g.res) return false; endTurn(g); return true;
     case 'trig': if (!pd || pd.kind !== 'trigger') return false; useTrigger(g, !!a.yes); return true;
-    case 'refl': if (!pd || pd.kind !== 'reflect') return false; useReflect(g, !!a.yes); return true;
+    case 'refl': if (!pd || pd.kind !== 'reflect') return false; useReflect(g, !!a.yes, (pd.alts.find(x => x.stop === !!a.stop) || {}).uid); return true;
     case 'block': if (!pd || pd.kind !== 'block') return false; useBlock(g, !!a.yes); return true;
     case 'texts': {
       if (!pd || pd.kind !== 'texts' || !Array.isArray(a.on)) return false;

@@ -4,7 +4,7 @@
 // カードの文字列：
 //   場のカード    F + 色の数字（基本の色が先頭。例 F13 = 赤青の場）+ r（ロックが効かない）+ d（軽減）か a（能力）
 //   攻撃カード    A + テキストを並べる（旧形式では先頭に t ＝カード全体に誘発）
-//   テキスト      動詞の1文字 + 枚数（1〜4）+ 修飾（a = 任意に選ぶ、L = 次のターンまで）+ キーワード（T = 誘発、R = 戻す）
+//   テキスト      動詞の1文字 + 枚数（1〜4）+ 修飾（a = 任意に選ぶ、L = 次のターンまで）+ キーワード（T = 誘発、R = 戻す、S = ターン終了。反射だけ）
 //   自由記述の名前があれば、末尾に「~名前」
 import { VERBS, normalizeCard } from './rules.js';
 
@@ -27,7 +27,7 @@ function cardToStr(c) {
   if (c.type === 'field') s = 'F' + [c.color, ...(c.adds || [])].join('') + (c.resist ? 'r' : '') + (c.fx === 'disc' ? 'd' : c.fx === 'abil' ? 'a' : c.fx === 'guard' ? 'g' : '');
   else s = 'A' + (c.texts || []).map(t => {
     const V = VERBS[t.v];
-    return V2C[t.v] + (V.count ? Math.min(4, Math.max(1, t.n || 1)) : '') + (V.sel && t.sel === 'any' ? 'a' : '') + (V.period && t.period === 'long' ? 'L' : '') + (t.trig ? 'T' : t.ret ? 'R' : '');
+    return V2C[t.v] + (V.count ? Math.min(4, Math.max(1, t.n || 1)) : '') + (V.sel && t.sel === 'any' ? 'a' : '') + (V.period && t.period === 'long' ? 'L' : '') + (t.trig ? 'T' : t.ret ? 'R' : t.stop ? 'S' : '');
   }).join('');
   if (!c.auto && c.name) s += '~' + c.name;
   return s;
@@ -46,11 +46,11 @@ function strToCard(s) {
     // 旧形式：先頭の t ＝カード全体に誘発（全テキストに誘発が付いたものとして読む）
     const trigger = rest[0] === 't'; if (trigger) rest = rest.slice(1);
     const texts = [];
-    const re = /([a-z])([1-4]?)(a?)(L?)([TR]?)/y;
+    const re = /([a-z])([1-4]?)(a?)(L?)([TRS]?)/y;
     while (re.lastIndex < rest.length) {
       const m = re.exec(rest);
       if (!m || !C2V[m[1]]) throw new Error('テキストの形式が不正です');
-      texts.push({ v: C2V[m[1]], n: +m[2] || 1, sel: m[3] ? 'any' : 'new', period: m[4] ? 'long' : 'short', ...(m[5] === 'T' ? { trig: true } : m[5] === 'R' ? { ret: true } : {}) });
+      texts.push({ v: C2V[m[1]], n: +m[2] || 1, sel: m[3] ? 'any' : 'new', period: m[4] ? 'long' : 'short', ...(m[5] === 'T' ? { trig: true } : m[5] === 'R' ? { ret: true } : m[5] === 'S' ? { stop: true } : {}) });
     }
     c = { type: 'atk', trigger, texts };
   } else throw new Error('カードの形式が不正です');

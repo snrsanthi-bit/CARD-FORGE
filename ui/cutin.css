@@ -30,3 +30,4 @@
 @media(prefers-reduced-motion:reduce){#cut:has(.cutin),.cutin,.cutin-card,.cutin::after{animation:none}}
 /* ふつうのカードの表示も、同じ色合いにそろえる */
 .cutcard{background:linear-gradient(105deg,#1a0a0c,#3d0d16 40%,#22080d);border:1px solid #d8b475;border-top-width:1px;outline:1px solid #d8b47566;outline-offset:-6px}
+.cutin-end{display:inline-block;margin:6px 0 0;padding:2px 14px;border:1px solid #ffd98a;color:#ffe7b0;font-weight:700;letter-spacing:.12em;font-size:clamp(calc(13px*var(--fs)),1.3cqw,19px)}

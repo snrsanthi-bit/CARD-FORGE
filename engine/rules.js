@@ -10,7 +10,7 @@ export const COLORS = [1, 2, 3, 4];
 // 場の色の条件はない。中のテキストは場に色がある分だけ発動する。自分で使うときは、誘発を付けたテキスト1つにつきコスト+2
 
 // コストの数値。UIの「コストの数値」から書き換えられる（Object.assignで中身を更新する）
-export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 1, minAtk: 1, fieldFx: 1, fieldDisc: 1, decay: true, trigPay: 1, trigBig: 3, trigPayBig: 2 };
+export const DEF_CFG = { addText: 1, step: 1, anySel: 1, lockLong: 1, addColor: 1, resist: 1, trigger: 2, ret: 1, drawBase: 1, minAtk: 1, fieldFx: 1, fieldDisc: 1, decay: true, reflPay: 1, reflStop: 1, trigPay: 1, trigBig: 3, trigPayBig: 2 };
 export const cfg = { ...DEF_CFG };
 export function setCfg(c) {
   const o = { ...DEF_CFG };
@@ -34,7 +34,7 @@ export const VERBS = {
   // 拾う：コストは引くと同じ
   back:   { name: '拾う',           colors: [3],    count: 1, d: t => `自分の除外から最も新しい${t.n}枚を手札へ` },
   // 反射：自分の番には使えない。場に♦がいる。相手が攻撃カードを使ったとき、手札から使う（コストは reflPay）
-  refl:   { name: '反射',           colors: [4],    hand: true, d: () => '相手の攻撃カードのテキスト1つを跳ね返す' },
+  refl:   { name: '反射',           colors: [4],    hand: true, d: t => '相手の攻撃カードのテキスト1つを跳ね返す' + (t && t.stop ? '。そのあと、相手のターンを終わらせる' : '') },
 };
 
 // 場のカードに付けられる効果（fx）。付けられるのは1つだけ。付けなければノーマル（色を出すだけ）
@@ -61,9 +61,12 @@ export const trigPayOf = t => (t.n || 1) >= cfg.trigBig ? cfg.trigPayBig : cfg.t
 // 反射のカードか。反射は単独のカードで、ほかのテキストやキーワードとは組み合わせられない
 // （付けるだけならタダなので、混ぜられると全部のカードに付けるのが得になってしまう）
 export const isRefl = c => !!c && c.type === 'atk' && (c.texts || []).some(t => t.v === 'refl');
-// 跳ね返せるテキストか。「引く」「拾う」のような自分向けの効果は跳ね返せない。コストは誘発と同じ数え方
+// 跳ね返せるテキストか。「引く」「拾う」のような自分向けの効果は跳ね返せない
 export const canRefl = t => !['draw', 'back', 'refl'].includes(t.v);
-export const reflPay = t => trigPayOf(t);
+// 反射に付けられるキーワード「ターン終了」（stop）：跳ね返したカードの処理が全部終わったら、相手のターンが終わる
+export const isStop = c => isRefl(c) && c.texts.some(t => t.stop);
+// 反射のコスト：何枚の効果を返しても同じ。ターン終了つきは+1
+export const reflPay = stop => cfg.reflPay + (stop ? cfg.reflStop : 0);
 export const canRet = t => !!VERBS[t.v].count;
 
 // ---- コスト（＝手札から墓地へ送る枚数。攻撃カードは最低1、場のカードは0から） ----
@@ -98,7 +101,7 @@ export function autoName(c) {
   if (c.type === 'field') return (c.fx ? FIELD_FX[c.fx] + 'の' : '') + (c.resist ? '堅牢な' : '') + fieldColors(c).map(k => CJ[k]).join('') + 'の場';
   return (c.trigger ? '誘発・' : '') + (c.texts || []).map(t => {
     const V = VERBS[t.v];
-    return (V.count && NN[t.n] || '') + (V.sel && t.sel === 'any' ? '選び' : '') + (V.period && t.period === 'long' ? '長' : '') + NW[t.v] + (t.ret ? '回収' : '');
+    return (V.count && NN[t.n] || '') + (V.sel && t.sel === 'any' ? '選び' : '') + (V.period && t.period === 'long' ? '長' : '') + NW[t.v] + (t.ret ? '回収' : t.stop ? '・終了' : '');
   }).join('・') || '白紙';
 }
 export const sync = c => { if (c && c.type === 'atk') c.trigger = (c.texts || []).some(t => t.trig); if (c && c.auto) c.name = autoName(c); return c; };
@@ -122,10 +125,11 @@ export function normalizeCard(c) {
   c.type = c.type === 'field' ? 'field' : 'atk';
   // 誘発はテキストごと。旧形式（カードに誘発）は、全テキストに誘発が付いたものとして読む
   const anyTrig = (c.texts || []).some(t => t && t.trig), oldTrig = c.type !== 'field' && !anyTrig && !!c.trigger;
+  const stop = (c.texts || []).some(t => t && t.v === 'refl' && t.stop);
   // 旧形式の動詞「戻す」（墓地→山札）はなくなったので、同じ青で枚数も同じ「引く」に置き換える
   c.texts = (c.texts || []).map(t => t && t.v === 'recycle' ? { ...t, v: 'draw' } : t).filter(t => t && VERBS[t.v]).map(t => ({ ...T(t.v, Math.min(4, Math.max(1, +t.n || 1)), t), ...((anyTrig ? t.trig : oldTrig) ? { trig: true } : t.ret && canRet(t) ? { ret: true } : {}) }));
   if (c.type === 'atk' && !c.texts.length) c.texts = [T('mill')];
-  if (isRefl(c)) c.texts = [T('refl')];
+  if (isRefl(c)) c.texts = [{ ...T('refl'), ...(stop ? { stop: true } : {}) }];
   c.color = COLORS.includes(+c.color) ? +c.color : 1;
   // 旧形式の「何色としても使える」は、残りの色を全部足したものとして読み込む
   c.adds = c.rainbow ? [1, 2, 3].filter(k => k !== c.color) : (Array.isArray(c.adds) ? c.adds.map(Number).filter(k => COLORS.includes(k) && k !== c.color) : []);

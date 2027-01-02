@@ -281,3 +281,8 @@ button.link{background:none;border:0;padding:2px 0;color:var(--gold);text-decora
 .recapscroll{display:flex;flex-direction:column-reverse;gap:6px;min-height:0;overflow:auto;padding:4px 12px 12px;scrollbar-width:thin}.recapscroll>p{margin:0}
 .recapline{flex:none;padding:1px 0 1px 9px;border-left:3px solid #8a6b45;font-size:calc(12.5px*var(--fs));line-height:1.5}.recapline b{font-size:calc(13.5px*var(--fs))}.recapline small{margin-left:6px;color:var(--gold)}
 .recapline.k-refl{border-color:#d8433b}.recapline.k-trig{border-color:#a06be0}.recapline.k-block{border-color:#3f8fe0}
+/* 反射を使うかどうかの画面：どの反射を使うか選ぶ */
+.refltop{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start}.refltop p{margin:0 0 8px}.refltop .card,.reflpick .card{--card:calc(96px*var(--fs));width:var(--card);height:calc(var(--card)*1.45)!important;max-height:none!important;pointer-events:none}
+.reflpicks{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0 10px}.reflpick{flex:1 1 200px;display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--line);border-radius:4px}.reflpick button{flex:1;min-height:52px}.reflpick small{display:block;font-weight:600}
+/* 低い画面（スマホ横）：反射のカードは出さず、ボタンが最初から見えるように */
+@media(max-height:520px),(orientation:portrait) and (max-width:520px){.land .refltop{grid-template-columns:minmax(0,1fr)}.land .refltop .card,.land .reflpick .card{display:none}.land .reflpick{padding:0;border:0}}

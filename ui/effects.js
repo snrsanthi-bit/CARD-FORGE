@@ -195,6 +195,13 @@ function turnCut(node, text, color) {
     { transform: "translate(-50%,-110%)", opacity: 0 }
   ], TURN_MS, text, true);
 }
+// 切り替わりの表示を出す。反射でターンが終わったときは、反射のカットインのあとに recap.js がもう一度呼ぶ
+export function turnAgain(game) {
+  const board = document.querySelector(".board");
+  if (!board || !game || game.winner != null) return;
+  turnUntil = allowed() ? performance.now() + TURN_MS : 0;
+  turnCut(board.querySelector(".actions") || board, (game.net ? (game.cur ? "相手のターン" : "あなたのターン") : "P" + (game.cur + 1)) + "   /   TURN " + game.turn, gold);
+}
 function callout(node, text, color, banner = false) {
   floatAt(node, color, [
     { transform: "translate(-50%,-45%) scale(.6)", opacity: 0 },
@@ -254,8 +261,7 @@ function paint(game, playing) {
   if (!sides.every(Boolean)) return;
   const trigger2 = game.pending?.kind === "trigger" && game.pending !== old.pending;
   if (old.turn !== game.turn && !trigger2 && game.winner == null) {
-    turnUntil = allowed() ? performance.now() + TURN_MS : 0;
-    turnCut(board.querySelector(".actions") || board, (game.net ? (game.cur ? "相手のターン" : "あなたのターン") : "P" + (game.cur + 1)) + "   /   TURN " + game.turn, gold);
+    turnAgain(game);
     rustle(true);
   }
   game.ps.forEach((p, i) => {

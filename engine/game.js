@@ -1,6 +1,6 @@
 // 対戦の進行。状態 g を受け取って書き換える純粋なロジック（DOMに触れない）。
 // 画面側は、操作の前後で render するだけ。
-import { cfg, VERBS, tReq, costOf, cCost, fieldColors, trigPayOf, isRefl, canRefl, reflPay } from './rules.js';
+import { cfg, VERBS, tReq, costOf, cCost, fieldColors, trigPayOf, isRefl, isStop, canRefl, reflPay } from './rules.js';
 
 // 画面側が差し込むフック。save は「元に戻す」用のスナップショット、notify はエラー表示
 export const hooks = { save: null, notify: null };
@@ -218,27 +218,31 @@ export function useBlock(g, yes) {
 // ---- 反射：相手の番に、相手が攻撃カードを使ったとき（効果が出る前）、手札から使う ----
 // 跳ね返せるテキストの番号。have はコストに払える手札（反射のカード自身では払えない）
 // コストは誘発と同じ（2枚までのテキストは1枚、3枚以上は2枚）。♦の軽減の場があれば1安い（最低1）
-export const reflCost = (p, t) => Math.max(cfg.minAtk, reflPay(t) - (fxOn(p, 'disc', 4) ? cfg.fieldDisc : 0));
-export const reflIdx = (p, fr, have = p.hand.length - 1) => ok(p, VERBS.refl.colors) ? fr.only.filter(i => canRefl(fr.card.texts[i]) && reflCost(p, fr.card.texts[i]) <= have) : [];
+export const reflCost = (p, stop) => Math.max(cfg.minAtk, reflPay(stop) - (fxOn(p, 'disc', 4) ? cfg.fieldDisc : 0));
+export const reflIdx = (p, fr, stop, have = p.hand.length - 1) => ok(p, VERBS.refl.colors) && reflCost(p, stop) <= have ? fr.only.filter(i => canRefl(fr.card.texts[i])) : [];
 const topFrame = g => g.res[g.res.length - 1];
 function askReflect(g) {
-  const who = 1 - g.cur, P = g.ps[who], c = P.hand.find(isRefl);
-  if (!c || !reflIdx(P, topFrame(g)).length) return false;
-  g.pending = { kind: 'reflect', who, uid: c.uid, card: topFrame(g).card };
+  const who = 1 - g.cur, P = g.ps[who], 
+    // 手札の反射のうち、払えるもの。同じ反射はどれを使っても同じなので、種類ごとに1枚
+    alts = [false, true].map(stop => ({ stop, c: P.hand.find(c => isRefl(c) && isStop(c) === stop) })).filter(a => a.c && reflIdx(P, topFrame(g), a.stop).length).map(a => ({ uid: a.c.uid, stop: a.stop }));
+  if (!alts.length) return false;
+  g.pending = { kind: 'reflect', who, uid: alts[0].uid, alts, card: topFrame(g).card };
   return true;
 }
-/** 反射を使うかどうか（任意）。跳ね返せるテキストが2つ以上あれば、どれか1つを選ぶ */
-export function useReflect(g, yes) {
+/** 反射を使うかどうか（任意）。uid：手札のどの反射を使うか（省けば最初の候補）。跳ね返せるテキストが2つ以上あれば、どれか1つを選ぶ */
+export function useReflect(g, yes, uid) {
   const pd = g.pending; if (!pd || pd.kind !== 'reflect') return;
+  const use = pd.alts.find(a => a.uid === uid) || pd.alts[0];
   g.pending = null;
   if (!yes) return resolve(g);
   save(g);
-  const fi = reflIdx(g.ps[pd.who], topFrame(g));
-  if (fi.length > 1) { g.pending = { kind: 'texts', reflect: true, single: true, card: pd.card, uid: pd.uid, on: [fi[0]], fi, who: pd.who }; return; }
+  Object.assign(pd, use); // uid と stop
+  const fi = reflIdx(g.ps[pd.who], topFrame(g), pd.stop);
+  if (fi.length > 1) { g.pending = { kind: 'texts', reflect: true, single: true, card: pd.card, uid: pd.uid, stop: pd.stop, on: [fi[0]], fi, who: pd.who }; return; }
   payReflect(g, pd, fi[0]);
 }
 function payReflect(g, pd, i) {
-  g.pending = { kind: 'cost', reflect: true, card: pd.card, uid: pd.uid, i, who: pd.who, need: reflCost(g.ps[pd.who], pd.card.texts[i]), sel: [] };
+  g.pending = { kind: 'cost', reflect: true, card: pd.card, uid: pd.uid, stop: pd.stop, i, who: pd.who, need: reflCost(g.ps[pd.who], pd.stop), sel: [] };
 }
 
 const pushFrame = (g, card, owner, only) => { (g.res = g.res || []).push({ card, owner, i: 0, only, draw: null }); };
@@ -246,6 +250,8 @@ const pushFrame = (g, card, owner, only) => { (g.res = g.res || []).push({ card,
 function resolve(g) {
   resolveStack(g);
   if (g.winner == null && !g.pending && !g.res && g.start && g.start.length) runStart(g); // ターン開始の途中だったら続きへ
+  // 「ターン終了」つきの反射：カードの処理が全部済んだら、そのターンを終わらせる
+  if (g.winner == null && !g.pending && !g.res && g.stopT === g.turn) { g.stopT = null; log(g, `  反射で、${me(g).name}のターンが終わる`); endTurn(g); }
 }
 // スタックの一番上から順に解決する。誘発や対象選択で止まったら抜け、選択が済んだらまた呼ばれる
 function resolveStack(g) {
@@ -363,7 +369,7 @@ export function confirmPick(g) {
     g.pending = null;
     const P = g.ps[pd.who], c = P.hand.find(x => x.uid === pd.uid), m = P.hand.filter(x => pd.sel.includes(x.uid));
     P.hand = P.hand.filter(x => x !== c && !m.includes(x)); P.grave.push(...m); P.exile.push(c);
-    topFrame(g).rf = pd.i; g.reflN = (g.reflN || 0) + 1;
+    topFrame(g).rf = pd.i; g.reflN = (g.reflN || 0) + 1; if (pd.stop) g.stopT = g.turn;
     log(g, `  ${P.name}が「${c.name}」を使用`); log(g, `  コストとして${m.map(x => x.name).join('、')}を墓地へ`); mark(g, pd.who, 'refl', c, null, pd.card);
     return resolve(g);
   }
