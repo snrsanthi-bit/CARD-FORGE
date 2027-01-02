@@ -1,6 +1,7 @@
 // テンプレートデッキ（20枚、上から順にドロー）
 import { F, A, AT, T } from './rules.js';
 
+const H = t => ({ ...t, rich: true }); // 潤沢
 const R = t => ({ ...t, ret: true }); // 戻す
 const rush = [F(1, { fx: 'abil' }), A('', T('mill', 2)), A('', T('force', 4)), A('', R(T('mill'))), A('', R(T('mill'))), F(1, { fx: 'disc' }), A('', R(T('mill'))), A('', T('mill', 4)), A('', T('back', 4)), A('', T('draw', 4)), A('', T('force', 2)), A('', T('mill', 2)), A('', R(T('mill', 2))), A('', R(T('mill')), T('lock', 1, { period: 'long' })), F(1, { adds: [3] }), A('', T('lock')), A('', T('mill', 4)), A('', T('lock', 1, { period: 'long' })), A('', T('mill', 3)), A('', T('mill', 3))];
 const control = [F(2, { fx: 'abil' }), A('', T('force', 2)), F(3, { adds: [2] }), A('', T('back', 2)), A('', T('hexile', 2)), F(2, { fx: 'disc' }), A('', T('gexile', 2, { sel: 'any' })), A('', T('force')), A('', T('bexile', 4)), A('', T('back', 2)), A('', R(T('bexile', 2))), A('', T('back', 2)), F(2, { fx: 'disc' }), A('', T('bexile', 2)), A('', T('bexile', 2)), A('', T('hexile', 3)), A('', T('gexile', 4)), A('', T('force')), A('', T('force', 4)), A('', R(T('force', 4)))];
@@ -13,8 +14,8 @@ const trigger = [F(4, { adds: [3] }), F(3, { fx: 'guard' }), F(3, { fx: 'guard' 
 // 反射（青＋金）：「引く」で手札を溜めて構え、相手の攻撃を「反射」で跳ね返しながら、「引かせる」で削る。使った反射は「拾う」で手札に戻す
 const reflect = [A('', T('back')), A('', T('refl')), A('', T('refl')), A('', T('refl')), A('', T('back')), A('', T('back', 2)), A('', T('back', 2)), A('', T('back')), F(4, { adds: [3] }), A('', T('back', 3)), A('', T('refl')), A('', T('refl')), A('', T('refl')), A('', T('force', 2)), A('', T('back')), AT('', T('back', 4)), A('', T('back')), A('', T('draw', 4)), A('', T('force', 2), T('back', 3)), A('', T('refl'))];
 
-// 単色押し付け（青）：使ったカードを「拾う」で手札に戻しながら、「引かせる」を続ける
-const blue = [A('', T('force', 2)), A('', T('force', 2)), A('', T('back')), A('', T('force', 2)), A('', T('back')), A('', T('back')), A('', T('force', 3)), AT('', T('draw', 3)), F(3), AT('', T('draw', 2)), A('', T('force', 2)), AT('', T('back', 3)), A('', T('back')), A('', R(T('force', 2))), A('', T('force', 2)), F(3), A('', T('back')), A('', R(T('back', 2))), A('', R(T('back', 2))), F(3, { fx: 'abil' })];
+// 単色押し付け（青）：使ったカードを「拾う」で手札に戻して手札をため、「潤沢」の付いた「引かせる」で一度に4枚引かせる
+const blue = [A('', T('force', 2)), A('', H(T('force'))), A('', T('back')), A('', T('force', 2)), A('', T('back')), A('', T('back')), A('', H(T('force'))), AT('', T('draw', 3)), F(3), AT('', T('draw', 2)), A('', H(T('force'))), AT('', T('back', 3)), A('', T('back')), A('', R(T('force', 2))), A('', H(T('force'))), F(3), A('', T('back')), A('', R(T('back', 2))), A('', R(T('back', 2))), F(3, { fx: 'abil' })];
 
 // line：何をして勝つデッキか（デッキ一覧に出す一文）　av：アイコン　face：一覧に出す代表カードの位置　first：初めての人に勧める
 export const TEMPLATES = [

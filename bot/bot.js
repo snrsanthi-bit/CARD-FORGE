@@ -1,12 +1,12 @@
 // 単純なbot。engine にだけ依存する。
 // 方針：山札を減らす効果（勝ち筋）を優先し、払えるコストの範囲で一番得なテキストの組み合わせを撃つ。
 // ドローはターン開始時に自動で行われる。
-import { cCost, costOf, fieldColors, trigPayOf, isRefl } from '../engine/rules.js';
+import { cCost, costOf, fieldColors, trigPayOf, isRefl, amount } from '../engine/rules.js';
 import { me, opp, avail, fxOn, fireIdx, trigIdx, costP, endTurn, tryPlay, chooseTexts, confirmPick, useTrigger, useReflect, useBlock, reflIdx, reflCost } from '../engine/game.js';
 
 // テキスト1つの価値
-export function textVal(t, p, o) {
-  const n = t.n || 1;
+export function textVal(t, p, o, hand = p.hand.length) { // hand：払ったあとの手札（潤沢の枚数を数えるため）
+  const n = amount(t, hand);
   switch (t.v) {
     case 'mill': case 'bexile': return Math.min(n, o.deck.length) * 3;
     case 'force': return Math.min(n, o.deck.length) * 2.2;
@@ -19,7 +19,7 @@ export function textVal(t, p, o) {
   }
   return 0;
 }
-const deckDmg = (t, o) => ['mill', 'bexile', 'force'].includes(t.v) ? Math.min(t.n || 1, o.deck.length) : 0;
+const deckDmg = (t, o, hand) => ['mill', 'bexile', 'force'].includes(t.v) ? Math.min(amount(t, hand), o.deck.length) : 0;
 
 // 発動するテキストの組み合わせを全部試して、一番良いものを返す（free：誘発で使う。1テキストだけで、コストは枚数で決まる）
 export function planCard(p, o, c, z, free = false) {
@@ -29,12 +29,12 @@ export function planCard(p, o, c, z, free = false) {
     const S = fi.filter((_, k) => m >> k & 1), cost = free ? trigPayOf(c.texts[S[0]]) : costP(p, c, S);
     if (free && S.length > 1) continue; // 誘発で使うときは1テキストだけ
     if (cost > hand) continue;
-    let v = S.reduce((a, i) => a + textVal(c.texts[i], p, o), 0);
+    let v = S.reduce((a, i) => a + textVal(c.texts[i], p, o, hand - cost), 0);
     // 戻す：動かす枚数ぶん、除外から山札の下へ。山札はライフなので、1枚削るのに近い価値がある
     const lim = { mill: o.deck.length, bexile: o.deck.length, force: o.deck.length, draw: p.deck.length, gexile: o.grave.length, hdisc: o.hand.length, hexile: o.hand.length, back: p.exile.length };
     const mv = S.filter(i => c.texts[i].ret).reduce((a, i) => a + Math.min(c.texts[i].n || 1, lim[c.texts[i].v] || 0), 0);
     if (mv) v += Math.min(mv, p.exile.length) * 2.5;
-    if (S.reduce((a, i) => a + deckDmg(c.texts[i], o), 0) >= o.deck.length) v += 100; // とどめ
+    if (S.reduce((a, i) => a + deckDmg(c.texts[i], o, hand - cost), 0) >= o.deck.length) v += 100; // とどめ
     const score = v - cost * 1.5 - (z === 'hand' ? (p.thrift ? 3 : 0.8) : 0);
     if (!best || score > best.score) best = { S, score, cost };
   }
@@ -76,13 +76,13 @@ export function decideTrigger(g, pd) {
 // 反射するか：受けずに済む分と、相手が受ける分を足して、コストに見合うなら一番痛いテキストを跳ね返す
 export function decideReflect(g, pd) {
   const P = g.ps[pd.who], O = g.ps[1 - pd.who], fr = g.res[g.res.length - 1];
-  const lethal = fr.only.reduce((a, i) => a + deckDmg(fr.card.texts[i], P), 0) >= P.deck.length;
+  const lethal = fr.only.reduce((a, i) => a + deckDmg(fr.card.texts[i], P, O.hand.length), 0) >= P.deck.length;
   let best = null;
   for (const { uid, stop } of pd.alts) for (const i of reflIdx(P, fr, stop)) {
     const t = fr.card.texts[i];
     let s = textVal(t, O, P) + textVal(t, P, O) - reflCost(P, stop) * 1.5 - 1.5 + (stop ? Math.min(5, O.hand.length) * 0.6 : 0); // 手札が多い相手ほど、ターンを終わらせる値打ちがある
-    if (deckDmg(t, O) >= O.deck.length) s += 100; // 跳ね返せば勝ち
-    if (lethal) s += 50 + deckDmg(t, P); // 受けたら負け
+    if (deckDmg(t, O, P.hand.length - 1 - reflCost(P, stop)) >= O.deck.length) s += 100; // 跳ね返せば勝ち
+    if (lethal) s += 50 + deckDmg(t, P, O.hand.length); // 受けたら負け
     if (s > 1.5 && (!best || s > best.s)) best = { s, i, uid };
   }
   return best;
@@ -103,7 +103,7 @@ function pickTargets(g, pd) {
 /** botが1手だけ進める。対戦が終わるまで繰り返し呼ぶ。 */
 // 防ぐ値打ち：受けたら減る枚数。負けるなら必ず防ぐ
 function blockWorth(g, pd) {
-  const p = g.ps[pd.who], on = g.res[g.res.length - 1].only.map(i => pd.card.texts[i]), n = t => t.n || 1;
+  const p = g.ps[pd.who], on = g.res[g.res.length - 1].only.map(i => pd.card.texts[i]), n = t => amount(t, g.ps[1 - pd.who].hand.length);
   const deck = on.filter(t => ['mill', 'bexile', 'force'].includes(t.v)).reduce((a, t) => a + n(t), 0);
   if (deck >= p.deck.length) return 99;
   return deck + on.filter(t => ['hexile', 'hdisc'].includes(t.v)).reduce((a, t) => a + Math.min(n(t), p.hand.length), 0) + on.filter(t => t.v === 'gexile' || t.v === 'lock').length;

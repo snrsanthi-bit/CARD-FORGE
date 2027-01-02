@@ -731,3 +731,23 @@ test('コストは選んだ順に墓地へ行く', () => {
   confirmPick(g);
   assert.deepEqual(p.grave.slice(0, 2).map(c => c.uid), ['c', 'a']);
 });
+
+test('潤沢：払ったあとの手札が4枚以上なら、引かせる枚数が3枚増える', () => {
+  for (const [hand, drew] of [[6, 4], [5, 1]]) { // 使うカード1枚＋コスト1枚で、残りは4枚か3枚
+    const g = createGame([{ cards: Array(20).fill(F(3)), ctl: 'human' }, { cards: Array(20).fill(F(1)), ctl: 'human' }], { first: 0, rng: () => 0.5 });
+    const p = g.ps[0], before = g.ps[1].deck.length;
+    p.field = [{ card: { ...F(3), uid: 'f' }, lock: null }];
+    p.hand = [{ ...A('', { ...T('force'), rich: true }), uid: 'x' }, ...Array.from({ length: hand - 1 }, (_, i) => ({ ...F(3), uid: 'h' + i }))];
+    tryPlay(g, 'hand', 'x');
+    assert.equal(g.pending.need, 1);
+    g.pending.sel = ['h0']; confirmPick(g);
+    assert.equal(before - g.ps[1].deck.length, drew);
+  }
+});
+test('潤沢は「引かせる」だけに付き、ほかのキーワードとは一緒に付かない', () => {
+  assert.equal(normalizeCard(A('', { ...T('mill'), rich: true })).texts[0].rich, undefined);
+  assert.equal(normalizeCard(A('', { ...T('force'), rich: true, ret: true })).texts[0].rich, undefined);
+  const d = { name: 'x', cards: Array.from({ length: 20 }, () => normalizeCard(A('', { ...T('force', 2), rich: true }))) };
+  const r = decodeDeck(encodeDeck(d)).cards[0];
+  assert.equal(r.texts[0].rich, true); assert.equal(r.texts[0].n, 2); assert.equal(cCost(r), 2); assert.equal(autoName(r), '潤沢二連押し付け');
+});
