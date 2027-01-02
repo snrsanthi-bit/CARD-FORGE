@@ -3,7 +3,7 @@ import { openRelay } from './relay.js';
 // 相手を見つけるための橋渡しだけ、PeerJS の公開サーバーを使う（対戦の中身は通らない）。
 // ほかの方式（Firebase など）に替えるときは、このファイルの openLink だけを同じ形で作り直せばよい。
 const PREFIX = 'cardforge-r1-';
-const PING = 4000, DEAD = 14000, RETRY = 2500, AWAY = 5000, STUCK = 20000, SWITCH = 5000;
+const PING = 4000, DEAD = 14000, RETRY = 2500, AWAY = 5000, STUCK = 20000, SWITCH = 5000, QUIET = 5500;
 // 使っているブラウザと端末（つながらないときの「状態の文字」用）
 const device = () => { const u = navigator.userAgent, v = r => (u.match(r) || [])[1] || '', os = /iPhone|iPad/.test(u) ? 'iOS' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'ほか', b = /CriOS|FxiOS|Line\/|FBAN|Instagram|Twitter/.test(u) ? 'アプリ内/' + (u.match(/CriOS|FxiOS|Line|FBAN|Instagram|Twitter/) || [])[0] : /Edg\//.test(u) ? 'Edge' + v(/Edg\/([\d]+)/) : /Firefox/.test(u) ? 'Firefox' + v(/Firefox\/([\d]+)/) : /Chrome/.test(u) ? 'Chrome' + v(/Chrome\/([\d]+)/) : 'Safari' + v(/Version\/([\d.]+)/); return `${os} ${b}`; };
 
@@ -20,11 +20,11 @@ const loadPeer = () => lib || (lib = new Promise((ok, ng) => {
  */
 export function openLink({ room, host, hello, accept, on }) {
   let peer = null, conn = null, last = 0, closed = false, timer = null, up = false, away = 0, tries = 0, pc = null, relay = null;
-  const kinds = new Set(); // 自分の経路の種類（host 同じ回線の中／srflx 外から見える住所／relay 中継）。住所そのものは残さない
+  const kinds = new Set(); let cuts = 0; // 自分の経路の種類（host 同じ回線の中／srflx 外から見える住所／relay 中継）。住所そのものは残さない
   const opts = window.CARDFORGE_PEER || {}; // 確認用に、橋渡しのサーバーを差し替えられる
   const later = f => { clearTimeout(timer); timer = setTimeout(() => { if (!closed) f(); }, RETRY); };
   const put = (c, m) => { try { if (c && c.open) c.send(m); } catch (e) {} };
-  const down = () => { if (conn) { const c = conn; conn = null; try { c.close(); } catch (e) {} } if (up) { up = false; on.down(); } if (!host) later(dial); };
+  const down = () => { if (conn) { const c = conn; conn = null; try { c.close(); } catch (e) {} } if (up) { up = false; cuts++; on.down(); if (host && relay) relay.again(); } if (!host) later(dial); };
   function take(c, m) { // 相手の hello を受け取って、つながったことにする。直接つながっているなら、予備は使わない
     if (c.relay && up && conn && !conn.relay) return c.close();
     if (conn && conn !== c) { const o = conn; conn = null; try { o.close(); } catch (e) {} }
@@ -88,12 +88,14 @@ export function openLink({ room, host, hello, accept, on }) {
       if (e.type === 'peer-unavailable') { on.fail('absent'); return later(dial); } // 相手がまだ部屋を開いていない
       if (e.type === 'browser-incompatible') return on.fail('browser');
       if (e.type === 'webrtc') return;
-      if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') { on.fail('offline'); useRelay(); }
+      if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') { if (!up) { on.fail('offline'); useRelay(); } }
       // unavailable-id：開き直した直後は、前の自分がまだ残っていることがある
       if (p.destroyed || !p.open) { if (!up) { try { p.destroy(); } catch (_) {} later(start); } }
     });
   }
-  const beat = setInterval(() => { if (!up) return; if (Date.now() - last > DEAD) return down(); put(conn, { t: 'ping' }); }, PING);
+  // 予備の通り道で相手の声がしばらく聞こえないときは、切れたと決める前に聞き直す（読んでいない手は、聞き直せば全部届く）
+  let heardAt = 0;
+  const beat = setInterval(() => { if (!up) return; if (conn && conn.relay && Date.now() - last > QUIET && Date.now() - heardAt > QUIET) { heardAt = Date.now(); relay.again(); } if (Date.now() - last > DEAD) return down(); put(conn, { t: 'ping' }); }, PING);
   // スマホは、ほかのアプリに移っている間ページを止める。戻ったとき橋渡しのサーバーとは切れていても気づけないので、つなぎ直す（同じ部屋の名前のまま）
   const wake = () => {
     if (closed) return;
@@ -108,6 +110,6 @@ export function openLink({ room, host, hello, accept, on }) {
   start();
   try { if (localStorage.getItem(memo)) useRelay(); } catch (e) {}
   /** どこまで進んでいるか。友達に送ってもらえば、つながらない場所がわかる */
-  const info = () => [device(), host ? '作った側' : '入る側', `サーバー${peer && peer.open ? '○' : '×'}`, `相手${up ? '○' : pc && pc.remoteDescription ? '返事あり' : tries ? '返事なし' : '未着'}`, `経路${pc ? pc.iceConnectionState : 'なし'}`, `種類${[...kinds].sort().join('+') || 'なし'}`, `${tries}回`, `予備${!relay ? '未使用' : conn && conn.relay ? '使用中' : { on: '○', wait: '準備中', ng: '×', off: '−' }[relay.state()]}`].join(' / ');
+  const info = () => [device(), host ? '作った側' : '入る側', `サーバー${peer && peer.open ? '○' : '×'}`, `相手${up ? '○' : pc && pc.remoteDescription ? '返事あり' : tries ? '返事なし' : '未着'}`, `経路${pc ? pc.iceConnectionState : 'なし'}`, `種類${[...kinds].sort().join('+') || 'なし'}`, `${tries}回`, `予備${!relay ? '未使用' : conn && conn.relay ? '使用中' : { on: '○', wait: '準備中', ng: '×', off: '−' }[relay.state()]}`, ...(relay ? [`速さ${relay.speed()}`] : []), `切断${cuts}回`].join(' / ');
   return { info, send: m => put(conn, m), close: () => { closed = true; stop(); } };
 }
