@@ -122,7 +122,7 @@ body:not(.inplay) header{display:flex}body:not(.inplay) nav{flex:1}body:not(.inp
 /* ---- 確認画面・拡大・チュートリアル ---- */
 .modalback{padding:10px}.modal{padding:16px;max-height:100%}.modalfoot{margin-top:12px;gap:8px}.modalfoot button{min-height:44px}
 .modal:has(.rules) .modalfoot{bottom:-16px;margin:0 -16px -16px;padding:10px 16px}.rules{columns:1}
-.modal>.cards{height:178px}.modal>.cards .card{flex-basis:124px;max-height:none}.modal>.cards .effects{max-height:calc(92px*var(--fs));font-size:calc(11px*var(--fs))}
+.modal .cards{height:178px}.modal .cards .card{flex-basis:124px;max-height:none}.modal .cards .effects{max-height:calc(92px*var(--fs));font-size:calc(11px*var(--fs))}
 .zoom .preview .card{height:min(290px,56dvh)}
 .coach{left:8px;right:8px;bottom:8px;width:auto;padding:8px 12px}
 .coach.up{bottom:auto;top:48px}.coach p{font-size:calc(12.5px*var(--fs));line-height:1.5;margin-bottom:6px}.coach h3{font-size:calc(15px*var(--fs));margin:2px 0 3px}.coachhead button{min-height:32px;white-space:nowrap;flex:none}
@@ -132,7 +132,7 @@ body:not(.land) #root:has(.coach) .modal{max-height:calc(100dvh - var(--coach,19
 body:not(.land) #root:has(.coach) .modal>.modalfoot{position:sticky;bottom:-16px;margin:8px -16px -16px;padding:8px 16px;background:var(--p);z-index:3}
 .land .coach,.land .coach.up{left:8px;right:auto;top:auto;bottom:8px;width:min(330px,42%)}
 .land:not(.inplay) #root:has(.coach) .builder{padding-left:calc(min(330px,42%) + 14px)}
-.land .modal{padding:12px 14px}.land .modal h2{font-size:calc(16px*var(--fs));margin-bottom:8px}.land .modal>.cards{height:150px}
+.land .modal{padding:12px 14px}.land .modal h2{font-size:calc(16px*var(--fs));margin-bottom:8px}.land .modal .cards{height:150px}
 .land .modal>.modalfoot{position:sticky;bottom:-12px;margin:8px -14px -12px;padding:8px 14px;background:var(--p);z-index:3}
 .land #root:has(.coach) .modalback{place-items:center end}.land #root:has(.coach) .modal{width:min(440px,54%)}
 .land .zoom .preview .card{height:200px}
@@ -152,3 +152,11 @@ body:not(.land) #root:has(.coach) .modal>.modalfoot{position:sticky;bottom:-16px
 .land #cut{place-items:center;padding-top:42px}
 .rot90 #cut{inset:auto;top:0;left:100dvw;width:100dvh;height:100dvw;transform:rotate(90deg);transform-origin:0 0}
 .land .board:has(.recapbtn){grid-template-rows:28px minmax(0,1fr)}.land .board>.recapbtn{grid-row:1;grid-column:1/3;height:28px}.land .board>.side{grid-row:2}
+
+/* カードを選ぶ画面：縦は4枚ずつ並べ、横は1列で横に送る */
+.modal.picker{width:100%;padding:14px 12px}.modal.picker .cards{--gap:8px;--cw:calc((100% - 3*var(--gap))/4);gap:20px var(--gap);padding:24px 0 10px}
+.modal.picker .pickcard .card{height:auto;aspect-ratio:.64;min-height:0}.modal.picker:not(.x) .cardtitle{font-size:calc(10.5px*var(--fs));padding:7px 5px 0}.modal.picker .cards .effects{font-size:calc(10px*var(--fs));line-height:1.25}.pickhead h2{font-size:calc(16px*var(--fs))}.seal{left:-5px;top:-16px;width:28px;height:28px;font-size:15px}
+.pickslots{gap:5px}.pickslot{height:76px}.modal .pickslot.on{flex-direction:column;justify-content:center;gap:2px;padding:0 3px}.mini{width:20px;height:28px}.slotname{max-width:100%;font-size:11px;line-height:1.3;text-align:center}.slotname small{font-size:11px}.slotname em{margin-left:4px}.pickslot i{top:2px;right:4px;translate:none;font-size:14px}
+.picker:not(.many) .modalfoot{justify-content:flex-end}.pickmsg{flex:1;min-width:0}
+.land .modal.picker{width:min(100%,760px);padding:8px 14px}.land .modal.picker .cards{--cw:104px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:10px;height:auto;padding:22px 8px 8px}.land .modal.picker .pickcard .card{height:140px;aspect-ratio:auto}.land .pickcard.on{transform:translateY(-4px)}
+.land .pickslots{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0}.land .pickslot{height:36px}.land .modal .pickslot.on{flex-direction:row;justify-content:flex-start;padding:0 18px 0 6px;gap:6px}.land .mini{display:none}.land .slotname{text-align:left}.land .slotname small{display:inline;margin-right:5px}.land .slotname em{display:none}.land .pickslot i{top:50%;translate:0 -50%}.land .picker .picksep button{min-height:28px;padding:2px 6px}.land .picker .modalfoot{margin-top:6px}

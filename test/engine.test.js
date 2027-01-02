@@ -719,3 +719,15 @@ test('守りの青の場：相手の攻撃カードを丸ごと防ぎ、次の�
   end(g); assert.equal(o.field[0].lock, null); assert.equal(avail(o)[0][3], 1); // 自分のターンには戻っている
   assert.equal(cCost(F(3, { fx: 'guard' })), 1);
 });
+
+test('コストは選んだ順に墓地へ行く', () => {
+  const g = createGame([{ cards: Array(20).fill(F(1)), ctl: 'human' }, { cards: Array(20).fill(F(1)), ctl: 'human' }], { first: 0, rng: () => 0.5 });
+  const p = g.ps[0];
+  p.field = [{ card: { ...F(1), uid: 'f' }, lock: null }]; p.grave = [];
+  p.hand = [{ ...A('', T('mill', 3)), uid: 'x' }, { ...F(1), uid: 'a' }, { ...F(1), uid: 'b' }, { ...F(1), uid: 'c' }];
+  tryPlay(g, 'hand', 'x');
+  assert.equal(g.pending.need, 2);
+  g.pending.sel = ['c', 'a'];
+  confirmPick(g);
+  assert.deepEqual(p.grave.slice(0, 2).map(c => c.uid), ['c', 'a']);
+});

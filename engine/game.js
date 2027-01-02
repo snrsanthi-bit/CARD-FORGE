@@ -179,6 +179,8 @@ export function payFor(g, z, u, only) {
   if (cost === 0) return doPlay(g, z, u, [], only);
   g.pending = { kind: 'cost', zone: z, uid: u, need: cost, sel: [], only, who: g.cur };
 }
+// 選んだカードを、選んだ順に取り出す（墓地は古い順に除外され、除外は新しい順に拾うので、順番に意味がある）
+const inOrder = (cards, sel) => sel.map(u => cards.find(c => c.uid === u)).filter(Boolean);
 function doPlay(g, z, u, costs, only) {
   save(g);
   const p = me(g), card = p[z].find(c => c.uid === u);
@@ -186,7 +188,7 @@ function doPlay(g, z, u, costs, only) {
   const from = z === 'grave' ? '墓地から' : '';
   log(g, card.type === 'field' ? `${from}「${card.name}」を場に配置` : `${from}「${card.name}」を使用`);
   if (costs.length) {
-    const m = p.hand.filter(c => costs.includes(c.uid));
+    const m = inOrder(p.hand, costs);
     p.hand = p.hand.filter(c => !costs.includes(c.uid)); p.grave.push(...m);
     log(g, `  コストとして${m.map(c => c.name).join('、')}を墓地へ`);
   }
@@ -359,7 +361,7 @@ export function confirmPick(g) {
   const pd = g.pending; if (!pd || pd.sel.length !== pd.need) return;
   if (pd.kind === 'cost' && pd.trigger) {
     g.pending = null;
-    const P = g.ps[pd.who], m = P.hand.filter(c => pd.sel.includes(c.uid));
+    const P = g.ps[pd.who], m = inOrder(P.hand, pd.sel);
     P.hand = P.hand.filter(c => !pd.sel.includes(c.uid)); P.grave.push(...m);
     log(g, `  コストとして${m.map(c => c.name).join('、')}を墓地へ`);
     mark(g, pd.who, 'trig', pd.card);
@@ -367,7 +369,7 @@ export function confirmPick(g) {
   }
   if (pd.kind === 'cost' && pd.reflect) {
     g.pending = null;
-    const P = g.ps[pd.who], c = P.hand.find(x => x.uid === pd.uid), m = P.hand.filter(x => pd.sel.includes(x.uid));
+    const P = g.ps[pd.who], c = P.hand.find(x => x.uid === pd.uid), m = inOrder(P.hand, pd.sel);
     P.hand = P.hand.filter(x => x !== c && !m.includes(x)); P.grave.push(...m); P.exile.push(c);
     topFrame(g).rf = pd.i; g.reflN = (g.reflN || 0) + 1; if (pd.stop) g.stopT = g.turn;
     log(g, `  ${P.name}が「${c.name}」を使用`); log(g, `  コストとして${m.map(x => x.name).join('、')}を墓地へ`); mark(g, pd.who, 'refl', c, null, pd.card);
@@ -380,7 +382,7 @@ export function confirmPick(g) {
     f.lock = { exp: g.turn + (pd.period === 'long' ? 1 : 0) };
     log(g, `  「${f.card.name}」を止めた（${pd.period === 'long' ? '相手の次のターン終了まで' : 'このターンの間'}）`);
   } else {
-    const m = P[z].filter(c => pd.sel.includes(c.uid));
+    const m = inOrder(P[z], pd.sel);
     P[z] = P[z].filter(c => !pd.sel.includes(c.uid)); P.exile.push(...m);
     const fr = g.res && g.res[g.res.length - 1]; if (fr) fr.moved = (fr.moved || 0) + m.length;
     log(g, `  ${m.map(c => c.name).join('、')}を除外`);
