@@ -406,8 +406,16 @@ function playModalH(){
  const[pi,z]=pd.kind==='cost'?[pd.who??G.cur,'hand']:pd.src,P=G.ps[pi];
  const items=pendingItems(G);
  const title=pd.kind==='cost'?`${pd.reflect?'反射のコスト':pd.trigger?`「${pd.card.name}」の誘発コスト`:'コスト'}：手札から${pd.need}枚を墓地へ`:pd.title;
- const cards=`<div class="cards">${items.map(c=>cardH(c,{p:(z==='hand'||z==='grave')?P:null,a:'pick',data:`data-u="${c.uid}" aria-pressed="${pd.sel.includes(c.uid)}"`,cls:pd.sel.includes(c.uid)?'selected':''})).join('')}</div><p>選択 ${pd.sel.length} / ${pd.need}${pd.kind==='cost'?'':G.net?'':`　・選ぶ人：PLAYER ${pd.who+1}`}</p>`;
- return modalH(title,cards,`<button type="button" class="primary" data-a="ok"${pd.sel.length===pd.need?'':' disabled'}>決定</button>`,pd.kind==='cost'&&!pd.trigger&&!pd.reflect?'cancel':'');
+ const no=c=>pd.sel.indexOf(c.uid)+1,many=pd.need>1,n=pd.sel.length,full=n>=pd.need,cost=pd.kind==='cost';
+ const from={hand:'手札',grave:'墓地',field:'場',exile:'除外'}[z]||'';
+ const row=items.map(c=>{const k=no(c);return cardH(c,{p:(z==='hand'||z==='grave')?P:null,a:'pick',data:`data-u="${c.uid}" aria-pressed="${k>0}"${many&&full&&!k?' aria-disabled="true"':''}`,cls:k?'selected':''}).replace(/^/,`<div class="pickcard${k?' on':''}" data-pc="${c.uid}">`)+(k?`<span class="seal${S.sealNew===c.uid?' new':''}" aria-hidden="true">${many?k:'✓'}</span>`:'')+'</div>'}).join('');
+ // 選んだカードを、選んだ順に並べて見せる（押すと外れる）
+ const slots=Array.from({length:pd.need},(_,i)=>{const k=items.findIndex(x=>x.uid===pd.sel[i]),c=items[k];return c?`<button type="button" class="pickslot on" data-a="unpick" data-u="${c.uid}" aria-label="${i+1}番目、「${esc(c.name)}」を外す"><span class="mini" style="--ink:${HEX[cardColors(c)[0]]||'#8a8270'}">${emblem(c,cardColors(c))}</span><span class="slotname"><small>${i+1}<em>${from}${k+1}</em></small>${esc(c.name)}</span><i aria-hidden="true">×</i></button>`:`<span class="pickslot" aria-hidden="true">${i+1}</span>`}).join('');
+ const goes=cost?'選んだ順に墓地へ送ります。':pd.act==='exile'?'選んだ順に除外します。':'';
+ const tip=S.pickOver&&full?'入れ替えるには、選んだ1枚を先に外してください。':!many?'':full?`${goes}よければ決定を押してください。`:`あと${pd.need-n}枚。${goes}`;
+ const head=esc(title).replace(`${pd.need}枚`,`<strong>${pd.need}枚</strong>`);
+ const ok=`<button type="button" class="primary" data-a="ok"${n===pd.need?'':' disabled'}>決定</button>`,cancel=cost&&!pd.trigger&&!pd.reflect?'<button type="button" data-a="cancel">やめる</button>':'';
+ return`<div class="modalback"><div class="modal picker${many?' many':''}" role="dialog" aria-modal="true" aria-label="${esc(title)}" style="${pickTone(pd.who??G.cur)};--n:${items.length}"><div class="pickhead"><h2>${head}</h2><p class="pickprog"><span class="sr">選択 </span><b>${n}</b> / ${pd.need}</p></div>${cost||G.net?'':`<p class="subtitle">選ぶ人：PLAYER ${pd.who+1}</p>`}<div class="cards">${row}</div>${many?`<div class="picksep"><span>選んだ順番</span><button type="button" data-a="pickClear"${n?'':' disabled'}>すべて外す</button></div><div class="pickslots" style="--k:${Math.min(pd.need,5)}">${slots}</div>`:''}<div class="modalfoot"><p class="pickmsg" role="status">${tip}</p><span class="flex">${cancel}${ok}</span></div></div></div>`;
 }
 // 勝敗をXに投稿する（人が操作した側の結果として書く）
 function resultShare(){
@@ -515,6 +523,8 @@ function editH(){
 }
 const lineH=dk=>lineOf(dk)?`<p class="deckline">${esc(lineOf(dk))}</p>`:'';
 /* デッキ一覧（最初の画面）：何をするデッキかを一文で見比べて、対戦か編集に進む */
+// 選んだカードの色：選ぶ人のデッキの、キーカードの色（2色なら混ざる）。デッキが分からないときは金
+const pickTone=i=>{const cs=G.net?i===0&&G.mine:!S.tut&&G.ps[i].deckId&&deckById(G.ps[i].deckId)?.cards,f=cs&&cs.length?faceOf(G.net?{cards:cs}:deckById(G.ps[i].deckId)):null,k=f?cardColors(f).filter(x=>HEX[x]):[];const a=HEX[k[0]]||HEX[4],b=HEX[k[1]]||a;return`--pk:${a};--pk2:${b};--pkink:${a===HEX[4]?'#211307':'#fff'}`};
 const faceOf=dk=>dk.cards[keyIndex(dk)]||dk.cards.filter(c=>c.type==='atk').sort((a,b)=>cCost(b)-cCost(a))[0]||dk.cards[0];
 // 削除できるのは、マイデッキ（最後の1つは残す）と、みんなのデッキ
 const canDel=dk=>isShared(dk.id)||(!isTpl(dk.id)&&lib.mine.length>1);
@@ -566,7 +576,7 @@ function render(){
 
 /* ================= 操作 ================= */
 const MUT=['key','up','down','dup','del','addF','addA','allAuto','kind','verb','kw','cnt','swatch','addColor','fx','addT','delT','autoName'];
-const NEEDS_GAME=['play','end','undo','pick','tog','ok','cancel','trigY','trigN','exile','logT'];
+const NEEDS_GAME=['play','end','undo','pick','unpick','pickClear','tog','ok','cancel','trigY','trigN','exile','logT'];
 function act(a,d){
  if(a==='noop')return;
  if(a==='zoom'){S.zoom={i:+d.i,z:d.z,u:d.u};return render()}
@@ -680,7 +690,7 @@ function act(a,d){
  case'end':if(isBot(G.cur))return;endTurn(G);break;
  case'undo':if(hist.length){if(botTimer){clearTimeout(botTimer);botTimer=null}G=restore(hist.pop());while(hist.length&&G.winner==null&&isBot(G.cur)&&G.ps.some(p=>p.ctl!=='bot'))G=restore(hist.pop());S.modal=null}break;
  case'new':if(!newGame()){S.view='play';S.modal='setup';flash(setupProblem());break}S.view='play';S.modal=null;flash(`${setup.first==null?'コイントスの結果、':''}先攻は PLAYER ${G.first+1}${isBot(G.first)?'（BOT）':''}`);return;
- case'pick':{const pd=G.pending;if(!pd)break;const s=pd.sel,k=s.indexOf(d.u);if(k>=0)s.splice(k,1);else if(s.length<pd.need)s.push(d.u);else if(pd.need===1){s[0]=d.u}break}
+ case'pickClear':case'unpick':case'pick':{const pd=G.pending;if(!pd||!pd.sel)break;const s=pd.sel,k=s.indexOf(d.u);S.pickOver=false;S.sealNew=null;if(a==='pickClear')s.length=0;else if(k>=0)s.splice(k,1);else if(a==='unpick')break;else if(s.length<pd.need||pd.need===1){if(s.length>=pd.need)s.length=0;s.push(d.u);S.sealNew=d.u}else S.pickOver=true;break}
  case'trigY':useTrigger(G,true);break;
  case'reflY':useReflect(G,true,d.u);break;
  case'reflN':useReflect(G,false);break;
@@ -723,6 +733,8 @@ const HOLD_MS=1200;let hold=null;
 const holdBtn=()=>hold&&[...document.querySelectorAll('.deckdel')].find(b=>b.dataset.id===hold.id); // 途中で画面が描き直されても、同じデッキのボタンを探し直す
 function holdEnd(hint){if(!hold)return;cancelAnimationFrame(hold.raf);const b=holdBtn();hold=null;if(b){b.classList.remove('holding');b.style.removeProperty('--hold')}if(hint)flash('削除するには、ゲージがたまるまで押し続けてください')}
 function holdTick(){if(!hold)return;const p=Math.min(1,(performance.now()-hold.t0)/HOLD_MS),b=holdBtn();if(!b)return holdEnd();b.classList.add('holding');b.style.setProperty('--hold',p);if(p<1){hold.raf=requestAnimationFrame(holdTick);return}S.delFor=hold.id;holdEnd();act('delDeckOk',{})}
+const linkPick=e=>{document.querySelectorAll('.pickcard.linked').forEach(x=>x.classList.remove('linked'));const b=e.type!=='focusout'&&e.target.closest?.('.pickslot.on');if(b)document.querySelector(`.pickcard[data-pc="${b.dataset.u}"]`)?.classList.add('linked')};
+['mouseover','focusin','focusout'].forEach(t=>document.addEventListener(t,linkPick)); // カードを選ぶ画面：下の枠に触れると、上の同じカードを示す
 document.addEventListener('pointerdown',e=>{const b=e.target.closest('.deckdel');if(!b||e.button||!e.isPrimary)return;holdEnd();hold={id:b.dataset.id,t0:performance.now(),x:e.clientX,y:e.clientY};holdTick()});
 document.addEventListener('pointermove',e=>{if(hold&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>24)holdEnd()});
 document.addEventListener('pointerup',()=>holdEnd(true));document.addEventListener('pointercancel',()=>holdEnd());window.addEventListener('blur',()=>holdEnd());
@@ -782,7 +794,7 @@ friend.init({
   lost() { newGame(); S.modal = 'room'; flash('部屋を作った人の記録がなくなったため、対戦を続けられません。もう一度準備してください'); },
 });
 // 結果の投稿に付ける、自分のデッキの中身
-const deckCards = N => { try { return decodeDeck(N.match.codes[N.role]).cards; } catch (e) { return []; } };
+const deckCards = N => { try { return withKey(decodeDeck(N.match.codes[N.role])); } catch (e) { return []; } };
 
 /* ================= 起動 ================= */
 const okDeckRef = id => TEMPLATES.some(t => t.id === id) || lib.mine.some(m => m.id === id) || shared().some(m => m.id === id);

@@ -230,7 +230,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (options.sound) unlock();
-  if (["play", "pick", "trigY", "verb", "cnt"].includes(button.dataset.a)) {
+  if (["play", "pick", "unpick", "trigY", "verb", "cnt"].includes(button.dataset.a)) {
     burst(button, gold);
     rustle();
   }
