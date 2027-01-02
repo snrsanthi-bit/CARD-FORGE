@@ -80,7 +80,7 @@ header .menubtn{grid-row:1;grid-column:2;font:23px sans-serif;width:46px;padding
 .land .showlog .logpanel{left:auto;top:46px;width:min(420px,60%);height:calc(100% - 52px)}
 .rot90{overflow:hidden}
 .rot90 #root{position:fixed;top:0;left:100dvw;width:100dvh;height:100dvw;transform:rotate(90deg);transform-origin:0 0}
-.rot90 .clubFx{rotate:90deg}.rot90 .menu{max-height:calc(100dvw - 50px)}
+.rot90 .clubFx{rotate:90deg;transform-origin:0 0}.rot90 .menu{max-height:calc(100dvw - 50px)}
 /* 横幅が狭い横画面（小さいスマホを回したとき）は、メニューを記号だけに */
 @media(max-width:760px) and (max-height:480px),(max-width:480px) and (max-height:760px){.land.inplay nav .tx{display:none}.land.inplay nav button{min-width:38px;padding:4px 8px;font-size:16px}}
 
