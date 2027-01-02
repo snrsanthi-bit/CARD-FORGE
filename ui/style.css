@@ -259,7 +259,7 @@ button.link{background:none;border:0;padding:2px 0;color:var(--gold);text-decora
 
 /* ---- 相手が使ったカードの表示（ui/recap.js） ---- */
 #cut:empty{display:none}#cut{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;cursor:pointer;background:radial-gradient(ellipse at center,#0009,#0003 60%,transparent)}
-.cutting .modalback,.cutting .clubFx.cinema,.cutting .toast{visibility:hidden}
+.holding .modalback,.cutting .modalback,.cutting .clubFx.cinema,.cutting .toast{visibility:hidden}
 .cutcard{width:min(520px,calc(100vw - 24px));padding:12px 18px 10px;color:#f7edd9;background:linear-gradient(125deg,#331821,#171111);border:1px solid #d9b675;border-top:4px solid #d9b675;box-shadow:0 18px 60px #000c;animation:cutin .2s cubic-bezier(.2,.7,.3,1)}
 @keyframes cutin{from{opacity:0;transform:translateY(-14px) scale(.94)}}
 @media (prefers-reduced-motion:reduce){.cutcard{animation:none}}

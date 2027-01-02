@@ -2,6 +2,7 @@
 //   controls()：ヘッダーに置く「演出／効果音／Jazz／音量」のボタン
 //   paint(game, playing)：render のたびに呼ぶ。前回からの変化（山札の増減・場・除外・ロック・誘発・勝敗）に演出を付ける
 // 演出は「視差効果を減らす」設定のときは出さない。音は最初のクリックで有効になる（ブラウザの自動再生の制限のため）。
+import { makeCue } from './cues.js';
 var gold = "#ffdb88";
 var blue = "#83deff";
 var red = "#ff765b";
@@ -34,6 +35,11 @@ function note(hz, volume, length, delay = 0, wave = "sine", end = hz) {
   tone.connect(gain).connect(audio.destination);
   tone.start(at);
   tone.stop(at + length);
+}
+var playCue = makeCue(note);
+// 反射・誘発・守り（と誘発の予告）の音。効果音OFFと、別のタブを見ているときは鳴らさない
+export function reactionSE(kind) {
+  if (audio && options.sound && !document.hidden) playCue(kind, audio.currentTime);
 }
 var lastSlide = -1;
 function rustle(longSlide = false) {
@@ -177,6 +183,18 @@ function burst(node, color, count = 16, inward = false) {
     floatAt(node, color, inward ? path.reverse() : path, 370 + Math.random() * 440);
   }
 }
+// ターンの切り替わり。出ている間は、BOTの行動と次のカットインを待たせる（turnWait が残り時間）
+var TURN_MS = 1500, turnUntil = 0;
+export const turnWait = () => Math.max(0, turnUntil - performance.now());
+function turnCut(node, text, color) {
+  floatAt(node, color, [
+    { transform: "translate(-50%,-50%) scale(.7)", opacity: 0 },
+    { transform: "translate(-50%,-50%) scale(1.06)", opacity: 1, offset: 0.1 },
+    { transform: "translate(-50%,-50%)", opacity: 1, offset: 0.16 },
+    { transform: "translate(-50%,-50%)", opacity: 1, offset: 0.84 },
+    { transform: "translate(-50%,-110%)", opacity: 0 }
+  ], TURN_MS, text, true);
+}
 function callout(node, text, color, banner = false) {
   floatAt(node, color, [
     { transform: "translate(-50%,-45%) scale(.6)", opacity: 0 },
@@ -236,7 +254,8 @@ function paint(game, playing) {
   if (!sides.every(Boolean)) return;
   const trigger2 = game.pending?.kind === "trigger" && game.pending !== old.pending;
   if (old.turn !== game.turn && !trigger2 && game.winner == null) {
-    callout(board.querySelector(".actions") || board, (game.net ? (game.cur ? "相手のターン" : "あなたのターン") : "P" + (game.cur + 1)) + "   /   TURN " + game.turn, gold, true);
+    turnUntil = allowed() ? performance.now() + TURN_MS : 0;
+    turnCut(board.querySelector(".actions") || board, (game.net ? (game.cur ? "相手のターン" : "あなたのターン") : "P" + (game.cur + 1)) + "   /   TURN " + game.turn, gold);
     rustle(true);
   }
   game.ps.forEach((p, i) => {
@@ -281,13 +300,13 @@ function paint(game, playing) {
     animate(board, [{ filter: "brightness(.3)" }, { filter: "brightness(1)" }], 850);
     callout(board, "♦ TRIGGER ♦", gold, true);
     burst(board, gold, 28);
-    rustle(true);
+    reactionSE("prompt");
   }
   if (previous.refl > old.refl) {
     animate(board, [{ filter: "brightness(1.8)" }, { filter: "brightness(1)" }], 600);
     callout(board, "♦ REFLECT ♦", gold, true);
     burst(board, gold, 34);
-    rustle(true);
+    // 反射の音は、カットインに合わせて recap.js から鳴らす
   }
   if (game.winner != null && old.winner == null) {
     const win = game.winner;
